@@ -2,7 +2,9 @@ import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 
 /** Routes that require a signed-in user. Business membership is checked server-side in the layout/RLS. */
-const PROTECTED_PREFIXES = ["/account", "/business"];
+// The public site is download-focused; account and business features live in the mobile app.
+// Legacy web routes are parked in src/legacy-web (unrouted). Re-add prefixes here if they are ever re-mounted.
+const PROTECTED_PREFIXES: string[] = [];
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });

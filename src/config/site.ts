@@ -1,10 +1,23 @@
 export const SITE = {
   name: "HYGIEIA",
-  tagline: "Beauty, booked beautifully.",
+  tagline: "Your Beauty World, All in One App.",
   description:
-    "Discover and book Philippine beauty professionals — from independent artists to premium salons.",
+    "HYGIEIA is the Philippine beauty app to discover beauty professionals, explore styles, book appointments, and grow your beauty business.",
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
+  /** Fill these in when ready; empty values are simply not shown. */
+  company: {
+    legalName: process.env.NEXT_PUBLIC_COMPANY_NAME ?? "",
+    address: process.env.NEXT_PUBLIC_COMPANY_ADDRESS ?? "",
+    contactEmail: process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "",
+  },
 } as const;
+
+export const MAIN_NAV = [
+  { href: "/", label: "Home" },
+  { href: "/discover", label: "Discover HYGIEIA" },
+  { href: "/for-businesses", label: "For Businesses" },
+  { href: "/about", label: "About" },
+] as const;
 
 export const CATEGORIES = [
   { slug: "nails", name: "Nails", blurb: "Gel, extensions, nail art" },
@@ -16,10 +29,3 @@ export const CATEGORIES = [
 ] as const;
 
 export type CategorySlug = (typeof CATEGORIES)[number]["slug"];
-
-export const MAIN_NAV = [
-  { href: "/discover", label: "Discover" },
-  { href: "/#categories", label: "Categories" },
-  { href: "/#inspiration", label: "Inspiration" },
-  { href: "/for-business", label: "For business" },
-] as const;

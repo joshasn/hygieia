@@ -1,0 +1,51 @@
+import { Link, useRouter } from "expo-router";
+import { Pressable, ScrollView, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { BusinessCard } from "../../src/components/BusinessCard";
+import { Display, Eyebrow, Notice, Photo } from "../../src/components/ui";
+import { CATEGORIES, SITE } from "../../src/config/site";
+import { SAMPLE_BUSINESSES } from "../../src/lib/sample-data";
+import { c, serif } from "../../src/theme";
+
+export default function Home() {
+  const router = useRouter();
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: c.ivory }} edges={["top"]}>
+      <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+        <Text style={{ fontFamily: serif, fontSize: 22, letterSpacing: 7, color: c.ink, textAlign: "center", paddingVertical: 16 }}>{SITE.name}</Text>
+        <View>
+          <Photo seed={4} height={380} label="Hero photography — placeholder" />
+          <View style={{ position: "absolute", left: 20, right: 20, bottom: 24 }}>
+            <Text style={{ fontFamily: serif, fontSize: 44, lineHeight: 46, color: "#fff" }}>{SITE.tagline}</Text>
+            <Pressable onPress={() => router.push("/discover")} style={{ marginTop: 16, backgroundColor: c.paper, height: 50, justifyContent: "center", paddingHorizontal: 16 }}>
+              <Text style={{ color: c.stone }}>Search a business or service</Text>
+            </Pressable>
+          </View>
+        </View>
+
+        <View style={{ padding: 20 }}>
+          <Eyebrow>Explore</Eyebrow>
+          <Display size={28}>Categories</Display>
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}>
+          {CATEGORIES.map((cat, i) => (
+            <Link key={cat.slug} href={{ pathname: "/discover", params: { category: cat.slug } }} asChild>
+              <Pressable style={{ width: 130 }}>
+                <Photo seed={i} height={170} label="" />
+                <Text style={{ fontFamily: serif, fontSize: 18, marginTop: 8, color: c.ink }}>{cat.name}</Text>
+                <Text style={{ fontSize: 11, color: c.stone }}>{cat.blurb}</Text>
+              </Pressable>
+            </Link>
+          ))}
+        </ScrollView>
+
+        <View style={{ padding: 20, paddingTop: 36 }}>
+          <Eyebrow>Featured</Eyebrow>
+          <Display size={28}>Professionals</Display>
+          <Notice>UI preview. Listings are fictional samples for layout review — not real or verified businesses, and they can&apos;t be booked yet.</Notice>
+          {SAMPLE_BUSINESSES.slice(0, 3).map((b, i) => <BusinessCard key={b.slug} b={b} seed={i} />)}
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}

@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "HYGIEIA",
+    "slug": "hygieia",
+    "version": "0.1.0",
+    "scheme": "hygieia",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#faf7f2",
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-status-bar"
+    ],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

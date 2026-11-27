@@ -1,62 +1,45 @@
-import { SiteHeader } from "@/components/workspace/SiteHeader";
-import { SiteFooter } from "@/components/workspace/SiteFooter";
-import { SearchBar } from "@/components/marketplace/SearchBar";
-import { FilterPanel, type DiscoverParams } from "@/components/marketplace/FilterPanel";
-import { BusinessCard } from "@/components/marketplace/BusinessCard";
-import { SampleNotice } from "@/components/marketplace/SampleNotice";
-import { SAMPLE_BUSINESSES, minPrice } from "@/lib/sample-data";
+import type { Metadata } from "next";
+import { MarketingHeader } from "@/components/landing/MarketingHeader";
+import { MarketingFooter } from "@/components/landing/MarketingFooter";
+import { DownloadSection } from "@/components/landing/DownloadSection";
+import { PhoneMockup, DiscoverScreen, ProfileScreen } from "@/components/landing/PhoneMockup";
+import { Reveal } from "@/components/landing/Reveal";
+import { ImageSlot } from "@/components/ui/ImageSlot";
+import { CATEGORIES } from "@/config/site";
 
-export const metadata = { title: "Discover" };
+export const metadata: Metadata = {
+  title: "Discover HYGIEIA",
+  description: "Explore beauty categories, portfolios and inspiration inside the HYGIEIA app — nails, lashes, hair, barbers, esthetics and more.",
+  alternates: { canonical: "/discover" },
+};
 
-export default async function DiscoverPage({ searchParams }: { searchParams: Promise<DiscoverParams> }) {
-  const v = await searchParams;
-  const q = v.q?.toLowerCase().trim();
-
-  let list = SAMPLE_BUSINESSES.filter((b) =>
-    (!q || [b.name, b.city, b.tagline, ...b.services.map((s) => s.name)].some((t) => t.toLowerCase().includes(q))) &&
-    (!v.category || b.category === v.category) &&
-    (!v.city || b.city === v.city) &&
-    (!v.maxPrice || minPrice(b) <= Number(v.maxPrice)) &&
-    (!v.minRating || b.rating >= Number(v.minRating)) &&
-    (v.today !== "1" || b.availableToday));
-
-  // Price tier never influences ranking. Default order is neutral (alphabetical).
-  const sorters: Record<string, (a: typeof list[number], b: typeof list[number]) => number> = {
-    rating: (a, b) => b.rating - a.rating,
-    price_asc: (a, b) => minPrice(a) - minPrice(b),
-    price_desc: (a, b) => minPrice(b) - minPrice(a),
-  };
-  list = [...list].sort(sorters[v.sort ?? ""] ?? ((a, b) => a.name.localeCompare(b.name)));
-
+export default function DiscoverHygieia() {
   return (
     <>
-      <SiteHeader />
-      <main className="container-x py-10 md:py-14">
-        <p className="eyebrow mb-3">Discover</p>
-        <h1 className="display text-4xl md:text-6xl mb-8">Find your artist.</h1>
-        <SearchBar values={v} />
-        <div className="mt-6"><SampleNotice /></div>
-        <div className="mt-10 grid gap-10 lg:grid-cols-[16rem_1fr]">
-          <aside aria-label="Filters">
-            <details className="lg:hidden border border-line bg-paper">
-              <summary className="cursor-pointer list-none px-4 h-12 flex items-center justify-between text-sm">Filters &amp; sort <span aria-hidden>+</span></summary>
-              <div className="p-4 border-t border-line"><FilterPanel v={v} /></div>
-            </details>
-            <div className="hidden lg:block"><FilterPanel v={v} /></div>
-          </aside>
-          <section aria-label="Results">
-            <p className="text-sm text-stone mb-6">{list.length} {list.length === 1 ? "result" : "results"}</p>
-            {list.length === 0 ? (
-              <p className="py-16 text-center text-stone">No businesses match those filters. Try widening your search.</p>
-            ) : (
-              <div className="grid gap-x-6 gap-y-12 sm:grid-cols-2 xl:grid-cols-3">
-                {list.map((b, i) => <BusinessCard key={b.slug} b={b} seed={i} />)}
-              </div>
-            )}
-          </section>
-        </div>
+      <MarketingHeader />
+      <main>
+        <section className="container-x grid items-center gap-12 py-16 md:py-24 lg:grid-cols-2">
+          <Reveal>
+            <p className="eyebrow mb-4">Discover HYGIEIA</p>
+            <h1 className="display text-5xl md:text-7xl">Every look, every artist, one app.</h1>
+            <p className="mt-6 max-w-lg text-lg text-ink/75">Search by category, location, service and price. Browse real portfolios, compare prices and find the professional who fits your style and budget — whether they work solo or lead a salon.</p>
+          </Reveal>
+          <Reveal delay={120}><div className="relative h-[30rem]">
+            <PhoneMockup className="absolute left-1/2 top-0 -translate-x-[92%] !w-[13.5rem]" tilt={-4}><DiscoverScreen /></PhoneMockup>
+            <PhoneMockup className="absolute left-1/2 top-10 -translate-x-[8%] !w-[13.5rem]" tilt={4}><ProfileScreen /></PhoneMockup>
+          </div></Reveal>
+        </section>
+        <section className="container-x pb-24">
+          <h2 className="display text-3xl md:text-5xl mb-8">Categories</h2>
+          <ul className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
+            {CATEGORIES.map((c, i) => (
+              <li key={c.slug}><ImageSlot alt={c.name} seed={i} ratio="aspect-[3/4]" label="" /><p className="display text-xl mt-3">{c.name}</p><p className="text-xs text-stone">{c.blurb}</p></li>))}
+          </ul>
+          <p className="mt-10 max-w-xl text-stone">Premium and affordable professionals sit side by side. HYGIEIA never ranks a business higher simply because it charges more.</p>
+        </section>
+        <DownloadSection location="discover-page" />
       </main>
-      <SiteFooter />
+      <MarketingFooter />
     </>
   );
 }
