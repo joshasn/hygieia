@@ -1,9 +1,9 @@
-import { Stack, useLocalSearchParams } from "expo-router";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, Switch, Text, TextInput, View } from "react-native";
 import { Button, Display, Eyebrow, Input, Notice } from "../../src/components/ui";
-import { formatHM, formatManilaDateTime, formatPHP } from "../../src/config/locale";
-import { addService, fetchBusinessAppointments, fetchBusinessInfo, fetchBusinessServices, fetchHours, saveHours, setAppointmentStatus, toggleService, updateBusinessInfo, type Hours } from "../../src/lib/data";
+import { formatHM, formatPHP } from "../../src/config/locale";
+import { addService, fetchBusinessInfo, fetchBusinessServices, fetchHours, saveHours, toggleService, updateBusinessInfo, type Hours } from "../../src/lib/data";
 import { useAsync } from "../../src/lib/hooks";
 import { c } from "../../src/theme";
 
@@ -17,7 +17,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 export default function Workspace() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const info = useAsync(() => fetchBusinessInfo(String(id)), [id]);
-  const appts = useAsync(() => fetchBusinessAppointments(String(id)), [id]);
+  const router = useRouter();
   const services = useAsync(() => fetchBusinessServices(String(id)), [id]);
   const hoursQ = useAsync(() => fetchHours(String(id)), [id]);
 
@@ -57,11 +57,6 @@ export default function Workspace() {
     const { error } = await updateBusinessInfo(String(id), { is_published: v });
     error ? say("error", "Couldn't update listing.") : info.reload();
   }
-  async function act(aid: string, status: "confirmed" | "cancelled" | "completed" | "no_show") {
-    const { error } = await setAppointmentStatus(aid, status);
-    if (error) Alert.alert("Couldn't update", error.message.includes("no longer available") ? "That time overlaps another confirmed booking." : "Please try again."); else appts.reload();
-  }
-
   return (
     <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
       <Stack.Screen options={{ title: b.name }} />
@@ -77,19 +72,14 @@ export default function Workspace() {
         </View>
       </Section>
 
-      <Section title="Booking requests">
-        {appts.loading && !appts.data ? <ActivityIndicator /> : (appts.data ?? []).length === 0 ? <Text style={{ color: c.stone }}>No upcoming requests.</Text> :
-          (appts.data ?? []).map((a) => (
-            <View key={a.id} style={{ borderWidth: 1, borderColor: c.line, backgroundColor: c.paper, padding: 14, marginBottom: 10 }}>
-              <Text>{a.service?.name ?? "Service removed"} · <Text style={{ color: c.stone }}>{a.status}</Text></Text>
-              <Text style={{ color: c.stone, fontSize: 13, marginTop: 2 }}>{formatManilaDateTime(a.starts_at)}</Text>
-              <Text style={{ fontSize: 13, marginTop: 2 }}>{a.customer?.full_name || "Customer"}{a.customer?.phone ? ` · ${a.customer.phone}` : ""}</Text>
-              {a.notes ? <Text style={{ fontSize: 13, color: c.stone, marginTop: 4 }}>“{a.notes}”</Text> : null}
-              <View style={{ flexDirection: "row", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
-                {a.status === "requested" && <><View><Button title="Confirm" onPress={() => act(a.id, "confirmed")} /></View><View><Button title="Decline" variant="secondary" onPress={() => act(a.id, "cancelled")} /></View></>}
-                {a.status === "confirmed" && <><View><Button title="Completed" onPress={() => act(a.id, "completed")} /></View><View><Button title="No-show" variant="secondary" onPress={() => act(a.id, "no_show")} /></View></>}
-              </View>
-            </View>))}
+      <Section title="Bookings">
+        <Text style={{ color: c.stone, marginBottom: 12, lineHeight: 20 }}>Bookings are confirmed automatically. You control when you&apos;re available.</Text>
+        <View style={{ gap: 10 }}>
+          <Button title="Calendar" onPress={() => router.push({ pathname: "/workspace/calendar/[id]", params: { id: String(id) } })} />
+          <Button title="Booking rules & deposits" variant="secondary" onPress={() => router.push({ pathname: "/workspace/rules/[id]", params: { id: String(id) } })} />
+          <Button title="Staff & schedules" variant="secondary" onPress={() => router.push({ pathname: "/workspace/staff/[id]", params: { id: String(id) } })} />
+          <Button title="Blocked dates & time off" variant="secondary" onPress={() => router.push({ pathname: "/workspace/blocked/[id]", params: { id: String(id) } })} />
+        </View>
       </Section>
 
       <Section title="Services & prices">

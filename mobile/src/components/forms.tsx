@@ -31,7 +31,8 @@ export function Check({ value, onChange, children }: { value: boolean; onChange:
 }
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-export const defaultHours = () => Array.from({ length: 7 }, (_, weekday) => ({ weekday, opens: "09:00", closes: "18:00", is_closed: weekday === 0 }));
+export type DayHoursRow = { weekday: number; opens: string | null; closes: string | null; is_closed: boolean };
+export const defaultHours = (): DayHoursRow[] => Array.from({ length: 7 }, (_, weekday) => ({ weekday, opens: "09:00", closes: "18:00", is_closed: weekday === 0 }));
 export const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export function HoursEditor({ hours, onChange }: { hours: { weekday: number; opens: string | null; closes: string | null; is_closed: boolean }[]; onChange: (h: typeof hours) => void }) {

@@ -11,9 +11,19 @@ export default function RootLayout() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="b/[slug]" options={{ title: "", headerBackTitle: "Back" }} />
         <Stack.Screen name="book/[slug]" options={{ title: "Book" }} />
+        <Stack.Screen name="booking/[id]" options={{ title: "Booking" }} />
+        <Stack.Screen name="reschedule/[id]" options={{ title: "Reschedule" }} />
+        <Stack.Screen name="w/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="staff-admin/[id]" options={{ title: "Staff management" }} />
+        <Stack.Screen name="time-off/[id]" options={{ title: "Time off" }} />
+        <Stack.Screen name="invite/[id]" options={{ title: "Invitation" }} />
         <Stack.Screen name="apply/[id]" options={{ title: "Business application" }} />
         <Stack.Screen name="application/[id]" options={{ title: "Application" }} />
         <Stack.Screen name="notifications" options={{ title: "Notifications" }} />
+        <Stack.Screen name="workspace/calendar/[id]" options={{ title: "Calendar" }} />
+        <Stack.Screen name="workspace/rules/[id]" options={{ title: "Booking rules" }} />
+        <Stack.Screen name="workspace/staff/[id]" options={{ title: "Staff" }} />
+        <Stack.Screen name="workspace/blocked/[id]" options={{ title: "Blocked dates" }} />
         <Stack.Screen name="workspace/[id]" options={{ title: "Workspace" }} />
         <Stack.Screen name="login" options={{ title: "Sign in", presentation: "modal" }} />
         <Stack.Screen name="register" options={{ title: "Create account", presentation: "modal" }} />

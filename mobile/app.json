@@ -10,7 +10,13 @@
     "plugins": [
       "expo-router",
       "expo-secure-store",
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "HYGIEIA adds your confirmed appointments to your calendar."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": false
