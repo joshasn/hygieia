@@ -111,12 +111,7 @@ export async function setFavorite(userId: string, businessId: string, on: boolea
   return on ? supabase.from("favorites").upsert({ user_id: userId, business_id: businessId }) : supabase.from("favorites").delete().eq("user_id", userId).eq("business_id", businessId);
 }
 
-// ───────────── business workspace ─────────────
-export async function createWorkspace(name: string, slug: string) {
-  const { data, error } = await supabase.rpc("create_business_workspace", { p_name: name, p_slug: slug });
-  if (error) return { error: error.code === "23505" ? "That address is taken." : "Couldn't create the workspace." };
-  return { id: data as string };
-}
+// ───────────── business workspace (access requires an approved application; enforced by RLS) ─────────────
 export type BizAppointment = { id: string; starts_at: string; status: string; notes: string | null; service: { name: string } | null; customer: { full_name: string | null; phone: string | null } | null };
 export async function fetchBusinessAppointments(businessId: string): Promise<BizAppointment[]> {
   const [appts, people] = await Promise.all([
