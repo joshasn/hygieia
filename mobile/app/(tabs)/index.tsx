@@ -4,11 +4,13 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { BusinessCard } from "../../src/components/BusinessCard";
 import { Display, Eyebrow, Notice, Photo } from "../../src/components/ui";
 import { CATEGORIES, SITE } from "../../src/config/site";
-import { SAMPLE_BUSINESSES } from "../../src/lib/sample-data";
+import { fetchListings } from "../../src/lib/data";
+import { useAsync } from "../../src/lib/hooks";
 import { c, serif } from "../../src/theme";
 
 export default function Home() {
   const router = useRouter();
+  const { data } = useAsync(fetchListings, []);
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.ivory }} edges={["top"]}>
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
@@ -42,8 +44,9 @@ export default function Home() {
         <View style={{ padding: 20, paddingTop: 36 }}>
           <Eyebrow>Featured</Eyebrow>
           <Display size={28}>Professionals</Display>
-          <Notice>UI preview. Listings are fictional samples for layout review — not real or verified businesses, and they can&apos;t be booked yet.</Notice>
-          {SAMPLE_BUSINESSES.slice(0, 3).map((b, i) => <BusinessCard key={b.slug} b={b} seed={i} />)}
+          {data?.source === "sample" && <Notice>Fictional sample listings — the database isn&apos;t set up yet.</Notice>}
+          {(data?.items ?? []).slice(0, 3).map((b, i) => <BusinessCard key={b.id} b={b} seed={i} />)}
+          {data?.source === "live" && data.items.length === 0 && <Text style={{ color: c.stone, marginTop: 12 }}>No businesses are published yet.</Text>}
         </View>
       </ScrollView>
     </SafeAreaView>

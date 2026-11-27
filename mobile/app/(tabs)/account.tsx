@@ -1,19 +1,29 @@
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button, Display, Eyebrow, Notice } from "../../src/components/ui";
+import { formatManilaDateTime, formatPHP } from "../../src/config/locale";
+import { cancelMyBooking, fetchMyBookings, type MyBooking } from "../../src/lib/data";
 import { fetchWorkspaces, useAuth, type Workspace } from "../../src/lib/auth";
 import { supabase } from "../../src/lib/supabase";
 import { c } from "../../src/theme";
+
+const STATUS: Record<string, string> = { requested: "Awaiting confirmation", confirmed: "Confirmed", completed: "Completed", cancelled: "Cancelled", no_show: "No-show" };
 
 export default function Account() {
   const router = useRouter();
   const { session, loading } = useAuth();
   const [spaces, setSpaces] = useState<Workspace[]>([]);
-  const [mode, setMode] = useState<"personal" | string>("personal");
+  const [bookings, setBookings] = useState<MyBooking[]>([]);
 
-  useEffect(() => { if (session) fetchWorkspaces(session.user.id).then(setSpaces); else setSpaces([]); }, [session]);
+  const load = () => { if (!session) return; fetchWorkspaces(session.user.id).then(setSpaces); fetchMyBookings(session.user.id).then(setBookings); };
+  useEffect(() => { if (session) load(); else { setSpaces([]); setBookings([]); } }, [session]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function cancel(id: string) {
+    const { error } = await cancelMyBooking(id);
+    if (error) Alert.alert("Couldn't cancel", "Please try again."); else load();
+  }
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.ivory }} edges={["top"]}>
@@ -30,24 +40,30 @@ export default function Account() {
           </>
         ) : (
           <>
-            <Eyebrow>{mode === "personal" ? "Personal" : "Business workspace"}</Eyebrow>
+            <Eyebrow>Personal</Eyebrow>
             <Display size={32}>{session.user.user_metadata?.full_name || "Your account"}</Display>
             <Text style={{ color: c.stone, marginTop: 6 }}>{session.user.email}</Text>
 
-            <Text style={{ marginTop: 28, marginBottom: 8, fontSize: 11, letterSpacing: 2, color: c.stone }}>SWITCH WORKSPACE</Text>
-            {[{ id: "personal", label: "Personal", sub: "Bookings & favorites" }, ...spaces.map((s) => ({ id: s.business.id, label: s.business.name, sub: s.role }))].map((w) => (
-              <View key={w.id} style={{ marginBottom: 8 }}>
-                <Text onPress={() => setMode(w.id)} style={{ padding: 14, borderWidth: 1, borderColor: mode === w.id ? c.ink : c.line, backgroundColor: c.paper, color: c.ink }}>
-                  {w.label}  <Text style={{ color: c.stone, fontSize: 12 }}>{w.sub}</Text>
-                </Text>
-              </View>
-            ))}
-            {spaces.length === 0 && <Notice>You don&apos;t manage a business yet. Creating a workspace is available on the web app for now.</Notice>}
+            <Text style={{ marginTop: 28, marginBottom: 8, fontSize: 11, letterSpacing: 2, color: c.stone }}>MY BOOKINGS</Text>
+            {bookings.length === 0 ? <Notice>No bookings yet. Find a professional in Discover and send a request.</Notice> : bookings.map((b) => (
+              <View key={b.id} style={{ borderWidth: 1, borderColor: c.line, backgroundColor: c.paper, padding: 14, marginBottom: 10 }}>
+                <Text>{b.service?.name ?? "Service"} · {b.business?.name ?? "Business"}</Text>
+                <Text style={{ color: c.stone, fontSize: 13, marginTop: 2 }}>{formatManilaDateTime(b.starts_at)}{b.service ? ` · ${formatPHP(b.service.price_minor)}` : ""}</Text>
+                <Text style={{ fontSize: 12, marginTop: 4, color: b.status === "confirmed" ? c.sage : c.stone }}>{STATUS[b.status] ?? b.status}</Text>
+                {(b.status === "requested" || b.status === "confirmed") && new Date(b.starts_at) > new Date() &&
+                  <Pressable onPress={() => cancel(b.id)}><Text style={{ marginTop: 8, textDecorationLine: "underline" }}>Cancel</Text></Pressable>}
+              </View>))}
 
-            {mode === "personal"
-              ? <Notice>No bookings or favorites yet. Booking opens in Phase 2.</Notice>
-              : <Notice>Business tools (calendar, customers, staff, AI, analytics) are planned for Phase 2. Access is enforced by the database, not this screen.</Notice>}
-            <View style={{ height: 16 }} />
+            <Text style={{ marginTop: 28, marginBottom: 8, fontSize: 11, letterSpacing: 2, color: c.stone }}>BUSINESS WORKSPACES</Text>
+            {spaces.map((w) => (
+              <Pressable key={w.business.id} onPress={() => router.push({ pathname: "/workspace/[id]", params: { id: w.business.id } })}
+                style={{ padding: 14, borderWidth: 1, borderColor: c.line, backgroundColor: c.paper, marginBottom: 8, flexDirection: "row", justifyContent: "space-between" }}>
+                <Text>{w.business.name}</Text><Text style={{ color: c.stone, textTransform: "capitalize" }}>{w.role} ›</Text>
+              </Pressable>))}
+            <Button title="Create a business workspace" variant="secondary" onPress={() => router.push("/workspace/new")} />
+            <Text style={{ fontSize: 12, color: c.stone, marginTop: 8 }}>Access to each workspace is enforced by the database, not by this screen.</Text>
+
+            <View style={{ height: 28 }} />
             <Button title="Sign out" variant="secondary" onPress={() => supabase.auth.signOut()} />
           </>
         )}

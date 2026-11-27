@@ -1,73 +1,86 @@
-import { Stack, useLocalSearchParams } from "expo-router";
-import { ScrollView, Text, View } from "react-native";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useState } from "react";
+import { ActivityIndicator, Image, ScrollView, Text, View } from "react-native";
 import { Button, Display, Eyebrow, Notice, Photo } from "../../src/components/ui";
-import { CATEGORIES } from "../../src/config/site";
-import { LOCALE, formatPHP } from "../../src/config/locale";
-import { SAMPLE_REVIEWS, getSampleBusiness, minPrice } from "../../src/lib/sample-data";
+import { LOCALE, formatHM, formatPHP } from "../../src/config/locale";
+import { fetchBusiness, fetchFavoriteIds, setFavorite } from "../../src/lib/data";
+import { useAuth } from "../../src/lib/auth";
+import { useAsync } from "../../src/lib/hooks";
 import { c } from "../../src/theme";
+
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export default function BusinessProfile() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
-  const b = getSampleBusiness(String(slug));
-  if (!b) return <View style={{ padding: 24 }}><Text>Business not found.</Text></View>;
-  const cat = CATEGORIES.find((x) => x.slug === b.category)?.name;
+  const router = useRouter();
+  const { session } = useAuth();
+  const { data, loading } = useAsync(() => fetchBusiness(String(slug)), [slug]);
+  const [fav, setFav] = useState(false);
+  const b = data?.business;
+
+  useEffect(() => { if (session && b && !b.sample) fetchFavoriteIds(session.user.id).then((s) => setFav(s.has(b.id))); }, [session, b]);
+
+  if (loading) return <ActivityIndicator style={{ marginTop: 80 }} />;
+  if (!b) return <View style={{ padding: 24 }}><Text>This business isn&apos;t available.</Text></View>;
+
+  async function toggleFav() {
+    if (!session) return router.push("/login");
+    const next = !fav; setFav(next);
+    const { error } = await setFavorite(session.user.id, b!.id, next);
+    if (error) setFav(!next);
+  }
+  const minPrice = b.services.length ? Math.min(...b.services.map((s) => s.price_minor)) : 0;
+  const avg = b.reviews.length ? b.reviews.reduce((a, r) => a + r.rating, 0) / b.reviews.length : 0;
 
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 48 }}>
       <Stack.Screen options={{ title: "" }} />
-      <Photo seed={2} height={240} label="Cover image" />
+      {b.coverUrl ? <Image source={{ uri: b.coverUrl }} style={{ height: 240, width: "100%" }} /> : <Photo seed={2} height={240} label={b.sample ? "Cover image" : ""} />}
       <View style={{ padding: 20 }}>
-        <Eyebrow>{`${cat} · ${b.city}`}</Eyebrow>
+        <Eyebrow>{[b.city, b.barangay].filter(Boolean).join(" · ")}</Eyebrow>
         <Display size={38}>{b.name}</Display>
-        <Text style={{ color: c.stone, marginTop: 8 }}>{b.tagline}</Text>
-        <Text style={{ marginTop: 10, fontSize: 13 }}>★ {b.rating.toFixed(1)} <Text style={{ color: c.stone }}>· {b.reviews} reviews · {b.barangay}</Text></Text>
-        <Notice>UI preview. This is a fictional sample listing — not a real or verified business.</Notice>
-        <Text style={{ lineHeight: 22, color: c.ink }}>{b.about}</Text>
+        {b.tagline && <Text style={{ color: c.stone, marginTop: 8 }}>{b.tagline}</Text>}
+        {b.reviews.length > 0 && <Text style={{ marginTop: 10, fontSize: 13 }}>★ {avg.toFixed(1)} <Text style={{ color: c.stone }}>· {b.reviews.length} reviews</Text></Text>}
+        {!b.sample && <View style={{ marginTop: 12 }}><Button title={fav ? "♥ Saved" : "♡ Save"} variant="secondary" onPress={toggleFav} /></View>}
+        {b.sample && <Notice>Fictional sample listing — not a real or verified business, and it can&apos;t be booked.</Notice>}
+        {b.description && <Text style={{ lineHeight: 22, color: c.ink, marginTop: 16 }}>{b.description}</Text>}
 
-        <View style={{ height: 36 }} />
-        <Display size={26}>Portfolio</Display>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 14 }}>
-          {[1, 2, 3, 4, 5, 6].map((i) => <View key={i} style={{ width: "32%" }}><Photo seed={i} height={110} label="" /></View>)}
-        </View>
+        {b.portfolio.length > 0 && <>
+          <View style={{ height: 32 }} /><Display size={26}>Portfolio</Display>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 14 }}>
+            {b.portfolio.map((u) => <Image key={u} source={{ uri: u }} style={{ width: "32%", aspectRatio: 1 }} />)}
+          </View></>}
 
-        <View style={{ height: 36 }} />
-        <Display size={26}>Services & prices</Display>
+        <View style={{ height: 32 }} /><Display size={26}>Services & prices</Display>
         <View style={{ marginTop: 10, borderTopWidth: 1, borderColor: c.line }}>
+          {b.services.length === 0 && <Text style={{ color: c.stone, paddingVertical: 16 }}>No services listed yet.</Text>}
           {b.services.map((s) => (
-            <View key={s.name} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 16, borderBottomWidth: 1, borderColor: c.line }}>
-              <View><Text style={{ fontSize: 15 }}>{s.name}</Text><Text style={{ fontSize: 12, color: c.stone }}>{s.minutes} min</Text></View>
-              <Text style={{ fontSize: 15 }}>{formatPHP(s.priceMinor)}</Text>
-            </View>
-          ))}
+            <View key={s.id} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 16, borderBottomWidth: 1, borderColor: c.line }}>
+              <View style={{ flex: 1 }}><Text style={{ fontSize: 15 }}>{s.name}</Text><Text style={{ fontSize: 12, color: c.stone }}>{s.duration_minutes} min</Text></View>
+              <Text style={{ fontSize: 15 }}>{formatPHP(s.price_minor)}</Text>
+            </View>))}
         </View>
 
-        <View style={{ height: 36 }} />
-        <Eyebrow>By this business</Eyebrow>
-        <Display size={26}>Inspiration</Display>
-        {b.inspiration.map((g, gi) => (
-          <View key={g.category} style={{ marginTop: 16 }}>
-            <Text style={{ fontSize: 13, marginBottom: 8 }}>{g.category}</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              {g.styles.map((st, i) => (
-                <View key={st} style={{ width: 130, marginRight: 10 }}><Photo seed={gi * 3 + i} height={170} label="" /><Text style={{ fontSize: 12, color: c.stone, marginTop: 6 }}>{st}</Text></View>
-              ))}
-            </ScrollView>
-          </View>
-        ))}
+        {b.hours.length > 0 && <>
+          <View style={{ height: 32 }} /><Display size={26}>Opening hours</Display>
+          <View style={{ marginTop: 10 }}>
+            {[1, 2, 3, 4, 5, 6, 0].map((d) => { const h = b.hours.find((x) => x.weekday === d);
+              return <View key={d} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 6 }}>
+                <Text style={{ color: c.stone }}>{DAYS[d]}</Text><Text>{!h || h.is_closed ? "Closed" : `${formatHM(h.opens!)} – ${formatHM(h.closes!)}`}</Text></View>; })}
+          </View></>}
 
-        <View style={{ height: 36 }} />
-        <Display size={26}>Reviews</Display>
-        {SAMPLE_REVIEWS.map((r, i) => (
-          <View key={i} style={{ paddingVertical: 16, borderBottomWidth: 1, borderColor: c.line }}>
-            <Text style={{ fontSize: 13 }}>{"★".repeat(r.rating)} <Text style={{ color: c.stone }}>· {r.author}</Text></Text>
-            <Text style={{ marginTop: 6, lineHeight: 21 }}>{r.body}</Text>
-          </View>
-        ))}
+        <View style={{ height: 32 }} /><Display size={26}>Reviews</Display>
+        {b.reviews.length === 0 && <Text style={{ color: c.stone, marginTop: 10 }}>No reviews yet.</Text>}
+        {b.reviews.map((r, i) => (
+          <View key={i} style={{ paddingVertical: 14, borderBottomWidth: 1, borderColor: c.line }}>
+            <Text style={{ fontSize: 13 }}>{"★".repeat(r.rating)}</Text>{r.body ? <Text style={{ marginTop: 6, lineHeight: 21 }}>{r.body}</Text> : null}
+          </View>))}
 
         <View style={{ height: 28 }} />
-        <Text style={{ fontSize: 13, color: c.stone, marginBottom: 10 }}>From {formatPHP(minPrice(b))} · times in {LOCALE.timezone}</Text>
-        <Button title="Booking opens in Phase 2" disabled />
-        <Text style={{ fontSize: 12, color: c.stone, marginTop: 8 }}>No appointment is created and nothing is confirmed.</Text>
+        {minPrice > 0 && <Text style={{ fontSize: 13, color: c.stone, marginBottom: 10 }}>From {formatPHP(minPrice)} · times in {LOCALE.timezone}</Text>}
+        <Button title={b.sample ? "Sample listing — booking unavailable" : "Request a booking"} disabled={b.sample || b.services.length === 0}
+          onPress={() => router.push({ pathname: "/book/[slug]", params: { slug: b.slug } })} />
+        <Text style={{ fontSize: 12, color: c.stone, marginTop: 8 }}>Your request is sent to the business. It is only confirmed once they accept it.</Text>
       </View>
     </ScrollView>
   );
