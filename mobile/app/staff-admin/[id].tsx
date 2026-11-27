@@ -1,11 +1,11 @@
-import { Stack, useLocalSearchParams } from "expo-router";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { Button, Display, Eyebrow, Input, Notice } from "../../src/components/ui";
 import { Chips, Label } from "../../src/components/forms";
 import { normalizePHMobile } from "../../src/config/locale";
 import {
-  PERMISSION_LABELS, fetchBusinessServices, fetchUnlinkedProfessionals, fetchPendingInvitations, fetchStaff, fetchStaffServiceIds, fetchTeam, inviteStaff, removeMemberAccess, revokeInvitation, setMemberAccess, setStaffServices, type TeamMember,
+  PERMISSION_LABELS, removeTeamMember, fetchBusinessServices, fetchUnlinkedProfessionals, fetchPendingInvitations, fetchStaff, fetchStaffServiceIds, fetchTeam, inviteStaff, removeMemberAccess, revokeInvitation, setMemberAccess, setStaffServices, type TeamMember,
 } from "../../src/lib/data";
 import { useAuth } from "../../src/lib/auth";
 import { useAsync } from "../../src/lib/hooks";
@@ -17,15 +17,13 @@ const GRANTABLE = Object.keys(PERMISSION_LABELS);
 
 function MemberCard({ m, reload }: { m: TeamMember; reload: () => void }) {
   const { ws, can } = useWorkspace();
+  const router = useRouter();
   const { session } = useAuth();
   const [open, setOpen] = useState(false);
   const [perms, setPerms] = useState<string[]>(m.permissions);
   const [role, setRole] = useState<"manager" | "staff">(m.role === "manager" ? "manager" : "staff");
   const [svcIds, setSvcIds] = useState<string[]>();
-  const [needsReassign, setNeedsReassign] = useState(false);
-  const [target, setTarget] = useState<string>();
   const services = useAsync(() => (open ? fetchBusinessServices(ws.business_id) : Promise.resolve([])), [open]);
-  const colleagues = useAsync(() => (needsReassign ? fetchStaff(ws.business_id) : Promise.resolve([])), [needsReassign]);
   const self = m.user_id === session?.user.id;
   const editable = !self && m.role !== "owner" && (ws.role === "owner" || (m.role === "staff" && can("manage_staff")));
 
@@ -39,13 +37,11 @@ function MemberCard({ m, reload }: { m: TeamMember; reload: () => void }) {
     if (m.staff_id && svcIds) await setStaffServices(m.staff_id, svcIds);
     Alert.alert("Saved", "Access updated. They've been notified."); reload();
   }
-  async function remove(reassignTo?: string) {
-    const r = await removeMemberAccess(ws.business_id, m.user_id, reassignTo ?? null);
-    if (r.error) {
-      if (/upcoming appointments/i.test(r.error.message)) { setNeedsReassign(true); return; }
-      return Alert.alert("Couldn't remove", r.error.message.replace(/^.*?:\s*/, ""));
-    }
-    setNeedsReassign(false); reload();
+  function startRemoval() {
+    if (m.staff_id) return router.push({ pathname: "/staff-remove/[id]", params: { id: ws.business_id, staff: m.staff_id } });
+    Alert.alert("Remove access?", "They lose the workspace immediately. Past records are kept.", [{ text: "Cancel", style: "cancel" }, { text: "Remove", style: "destructive", onPress: async () => {
+      const r = await removeTeamMember(ws.business_id, m.user_id);
+      if (r.error) Alert.alert("Couldn't remove", r.error.message.replace(/^.*?:\s*/, "")); else reload(); } }]);
   }
   const myPerms = ws.permissions;
 
@@ -67,13 +63,8 @@ function MemberCard({ m, reload }: { m: TeamMember; reload: () => void }) {
             <Chips multi options={(services.data ?? []).map((s) => ({ value: s.id, label: s.name }))} value={svcIds} onChange={(v) => setSvcIds((cur) => (cur ?? []).includes(v) ? (cur ?? []).filter((x) => x !== v) : [...(cur ?? []), v])} /></>}
           <View style={{ gap: 8, marginTop: 8 }}>
             <Button title="Save access" onPress={saveAccess} />
-            <Button title="Remove access" variant="secondary" onPress={() => Alert.alert("Remove access?", "They lose the workspace immediately. Past appointments and records are kept.", [{ text: "Cancel", style: "cancel" }, { text: "Remove", style: "destructive", onPress: () => remove() }])} />
+            <Button title="Remove staff member…" variant="secondary" onPress={startRemoval} />
           </View>
-          {needsReassign && <View style={{ marginTop: 10 }}>
-            <Notice kind="error">They have upcoming appointments. Choose a colleague to take them over.</Notice>
-            <Chips options={(colleagues.data ?? []).filter((x) => x.id !== m.staff_id).map((x) => ({ value: x.id, label: x.display_name }))} value={target} onChange={setTarget} />
-            {target && <Button title="Reassign and remove" onPress={() => remove(target)} />}
-          </View>}
         </>}
       </View>}
     </View>

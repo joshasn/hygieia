@@ -15,6 +15,7 @@ export default function RootLayout() {
         <Stack.Screen name="reschedule/[id]" options={{ title: "Reschedule" }} />
         <Stack.Screen name="w/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="staff-admin/[id]" options={{ title: "Staff management" }} />
+        <Stack.Screen name="staff-remove/[id]" options={{ title: "Remove staff member" }} />
         <Stack.Screen name="time-off/[id]" options={{ title: "Time off" }} />
         <Stack.Screen name="invite/[id]" options={{ title: "Invitation" }} />
         <Stack.Screen name="apply/[id]" options={{ title: "Business application" }} />
@@ -26,6 +27,7 @@ export default function RootLayout() {
         <Stack.Screen name="workspace/blocked/[id]" options={{ title: "Blocked dates" }} />
         <Stack.Screen name="workspace/[id]" options={{ title: "Workspace" }} />
         <Stack.Screen name="login" options={{ title: "Sign in", presentation: "modal" }} />
+        <Stack.Screen name="forgot-password" options={{ title: "Reset password", presentation: "modal" }} />
         <Stack.Screen name="register" options={{ title: "Create account", presentation: "modal" }} />
       </Stack>
     </AuthProvider>

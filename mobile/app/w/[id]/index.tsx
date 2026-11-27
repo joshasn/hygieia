@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-nati
 import { Button, Display, Eyebrow, Notice } from "../../../src/components/ui";
 import { hm, STATUS_TEXT } from "../../../src/components/DayCalendar";
 import { formatManilaDateTime, formatPHP, manilaDate, manilaToISO } from "../../../src/config/locale";
-import { fetchBusinessAppointments, fetchBusinessStats, fetchFinancials, fetchMyWeeklyHours, fetchTimeOff } from "../../../src/lib/data";
+import { fetchBusinessAppointments, fetchBusinessStats, fetchFinancials, fetchMyWeeklyHours, fetchOrphanedStaff, fetchTimeOff } from "../../../src/lib/data";
 import { useAuth } from "../../../src/lib/auth";
 import { useAsync, useRealtime } from "../../../src/lib/hooks";
 import { useWorkspace } from "../../../src/lib/workspace-context";
@@ -26,6 +26,7 @@ export default function Home() {
   const recent = useAsync(() => fetchBusinessStats(bid, weekFrom, weekTo), [bid]);
   const fin = useAsync(() => (can("view_financials") ? fetchFinancials(bid, todayFrom, weekTo) : Promise.resolve(null)), [bid]);
   const pending = useAsync(() => (can("approve_time_off") ? fetchTimeOff(bid, true) : Promise.resolve([])), [bid]);
+  const orphans = useAsync(() => (ws.role !== "staff" && can("manage_appointments") ? fetchOrphanedStaff(bid) : Promise.resolve([])), [bid]);
   const hours = useAsync(() => (ws.staff_id ? fetchMyWeeklyHours(ws.staff_id) : Promise.resolve([])), [ws.staff_id]);
   const refresh = () => { today.reload(); upcoming.reload(); recent.reload(); };
   useRealtime("appointments", `business_id=eq.${bid}`, refresh, `home-${bid}`);
@@ -63,6 +64,11 @@ export default function Home() {
       {!isStaffMode && (pending.data ?? []).length > 0 && (
         <Pressable onPress={() => router.push({ pathname: "/time-off/[id]", params: { id: bid } })} style={{ borderWidth: 1, borderColor: c.clay, backgroundColor: c.paper, padding: 14, marginTop: 16 }}>
           <Text>{(pending.data ?? []).length} time-off request{(pending.data ?? []).length > 1 ? "s" : ""} waiting for review ›</Text></Pressable>)}
+
+      {(orphans.data ?? []).map((o) => (
+        <Pressable key={o.staff_id} onPress={() => router.push({ pathname: "/staff-remove/[id]", params: { id: bid, staff: o.staff_id, mode: "resolve" } })} style={{ borderWidth: 1, borderColor: c.danger, backgroundColor: c.paper, padding: 14, marginTop: 16 }}>
+          <Text style={{ color: c.danger }}>Needs attention</Text>
+          <Text>{o.staff_name} is deactivated but still has {o.appointments} upcoming appointment{o.appointments === 1 ? "" : "s"}. Reassign or cancel them ›</Text></Pressable>))}
 
       <View style={{ marginTop: 20, gap: 10 }}>
         <Button title="Notifications" variant="secondary" onPress={() => router.push("/notifications")} />

@@ -4,7 +4,7 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from "rea
 import { Button, Display, Eyebrow, Input, Notice } from "../../../src/components/ui";
 import { Label } from "../../../src/components/forms";
 import { formatHM, formatManilaDateTime, formatPHP, manilaToISO } from "../../../src/config/locale";
-import { cancelTimeOff, fetchMyServices, fetchMyWeeklyHours, fetchStaffProfile, fetchTimeOff, leaveBusiness, requestTimeOff, saveStaffProfile, postAnnouncement } from "../../../src/lib/data";
+import { cancelTimeOff, fetchMyServices, fetchMyWeeklyHours, fetchStaffProfile, fetchTimeOff, requestToLeave, requestTimeOff, saveStaffProfile, postAnnouncement } from "../../../src/lib/data";
 import { useAsync } from "../../../src/lib/hooks";
 import { useWorkspace } from "../../../src/lib/workspace-context";
 import { c } from "../../../src/theme";
@@ -50,7 +50,7 @@ function OwnerMore() {
 }
 
 function StaffMore() {
-  const { ws, reload } = useWorkspace();
+  const { ws } = useWorkspace();
   const router = useRouter();
   const sid = ws.staff_id;
   const profile = useAsync(() => (sid ? fetchStaffProfile(sid) : Promise.resolve(null)), [sid]);
@@ -111,7 +111,7 @@ function StaffMore() {
       <View style={{ height: 10 }} />
       <Button title="Switch to personal account" variant="secondary" onPress={() => router.replace("/account")} />
       <View style={{ height: 10 }} />
-      <Button title="Leave this business" variant="secondary" onPress={() => Alert.alert("Leave this business?", "You'll lose access to its workspace. Your account stays.", [{ text: "Stay", style: "cancel" }, { text: "Leave", style: "destructive", onPress: async () => { const r = await leaveBusiness(ws.business_id); if (r.error) Alert.alert("Can't leave yet", r.error.message.replace(/^.*?:\s*/, "")); else { reload(); router.replace("/account"); } } }])} />
+      <Button title="Ask the owner to remove me" variant="secondary" onPress={() => Alert.alert("Ask to leave this business?", "Only the owner or a manager can remove your access, so your upcoming appointments are handled properly. They'll be notified.", [{ text: "Cancel", style: "cancel" }, { text: "Send request", onPress: async () => { const r = await requestToLeave(ws.business_id); Alert.alert(r.error ? "Couldn't send" : "Request sent", r.error ? r.error.message.replace(/^.*?:\s*/, "") : "The owner has been notified."); } }])} />
     </ScrollView>
   );
 }

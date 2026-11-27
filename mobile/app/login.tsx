@@ -30,7 +30,8 @@ export default function Login() {
       <Input label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="password" />
       {error && <Notice kind="error">{error}</Notice>}
       <Button title={busy ? "Please wait…" : "Sign in"} onPress={submit} disabled={busy || !email || !password} />
-      <Link href="/register" style={{ marginTop: 20, color: c.ink, textDecorationLine: "underline" }}>Create an account</Link>
+      <Link href="/forgot-password" style={{ marginTop: 20, color: c.ink, textDecorationLine: "underline" }}>Forgot password?</Link>
+      <Link href="/register" style={{ marginTop: 14, color: c.ink, textDecorationLine: "underline" }}>Create an account</Link>
     </ScrollView>
   );
 }

@@ -36,3 +36,20 @@ staff_notifications = `notifications` (user- and business-scoped) · appointment
 - Appointment reminders: `send_appointment_reminders()` exists but needs a scheduler (pg_cron / Supabase cron) and push delivery.
 - Profile photo upload, staff "availability preferences" (beyond time-off requests) and per-service availability toggles are not built.
 - Run order: migrations 0008 then 0009, then `supabase/tests/instant_booking.sql` and `supabase/tests/multi_staff.sql`.
+
+## Staff removal workflow (migration 0011)
+Staff Management → select a person → **Remove staff member…** opens a guided flow:
+1. **Review** (`staff_removal_preview`): services, upcoming count, next appointment, pending time-off / change requests / invitation, and for every
+   appointment the colleagues who can actually take it (qualified, working, free, buffers respected, no overlap).
+2. **Decide**: A Reassign (individually, bulk-selected, or "auto-reassign all possible") · B Cancel (selected or all; explicit confirmation;
+   paid deposits refunded in full, customers notified) · C Keep for now (owner only: access ends and the person stops being bookable, remaining
+   appointments stay visible to managers and are flagged "Needs attention" on the Overview until resolved).
+3. **Confirm** → `remove_staff_member()` runs ONE transaction: applies every decision, revokes this business's membership, deactivates the
+   professional (never deletes), closes pending time-off/change requests, withdraws the invitation, notifies customers/staff/admins and writes
+   `staff_removal_audit` (who, when, reason, per-appointment outcome incl. who received it and refund owed). If any single appointment can't be
+   moved (e.g. the replacement just got booked) the WHOLE removal aborts with a list of what failed — nothing is half-applied.
+- Appointments in progress are never reassigned/cancelled by the workflow; completed history is never touched.
+- Their other businesses and their customer account are unaffected. Staff cannot remove themselves; they can "Ask the owner to remove me".
+- Later cleanup: `resolve_staff_appointments()` (same plan format) and `staff_with_orphaned_appointments()`; the removal completes by itself
+  once nothing is left.
+- Email/SMS/push for these notifications are not wired yet (in-app only).

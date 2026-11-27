@@ -266,7 +266,7 @@ export async function inviteStaff(a: { businessId: string; name: string; email: 
 export const revokeInvitation = (id: string) => supabase.rpc("revoke_invitation", { p_id: id });
 export const setMemberAccess = (businessId: string, userId: string, role: "manager" | "staff", permissions: string[]) => supabase.rpc("set_member_access", { p_business: businessId, p_user: userId, p_role: role, p_permissions: permissions });
 export const removeMemberAccess = (businessId: string, userId: string, reassignTo?: string | null) => supabase.rpc("remove_member_access", { p_business: businessId, p_user: userId, p_reassign_to: reassignTo ?? null });
-export const leaveBusiness = (businessId: string) => supabase.rpc("leave_business", { p_business: businessId });
+export const requestToLeave = (businessId: string, message?: string) => supabase.rpc("request_to_leave", { p_business: businessId, p_message: message ?? null });
 export async function fetchStaffServiceIds(staffId: string): Promise<string[]> {
   const { data } = await supabase.from("service_staff").select("service_id").eq("staff_id", staffId);
   return (data ?? []).map((r: any) => r.service_id);
@@ -334,3 +334,44 @@ export async function fetchUnlinkedProfessionals(businessId: string) {
 }
 /** Removes a professional but keeps all history. Upcoming bookings must be handed to a colleague (reassignTo). */
 export const removeProfessional = (staffId: string, reassignTo?: string | null) => supabase.rpc("remove_professional", { p_staff: staffId, p_reassign_to: reassignTo ?? null });
+
+// ───────────── staff removal workflow ─────────────
+export type Candidate = { staff_id: string; name: string };
+export type RemovalItem = {
+  appointment_id: string; reference: string; starts_at: string; ends_at: string; status: string; service: string | null; customer: string | null;
+  payment_status: string; paid_minor: number; deposit_minor: number; in_progress: boolean; candidates: Candidate[];
+};
+export type RemovalPreview = {
+  staff: { id: string; name: string; user_id: string | null; role: string | null; is_active: boolean; removed: boolean };
+  services: string[]; services_all: boolean; upcoming: RemovalItem[];
+  counts: { upcoming: number; in_progress: number; reassignable: number; needs_attention: number };
+  next_appointment: string | null; pending_time_off: number; open_change_requests: number; pending_invitations: number; other_active_staff: number;
+};
+export type PlanItem = { appointment_id: string; action: "reassign" | "cancel"; to_staff?: string };
+export async function fetchRemovalPreview(businessId: string, staffId: string): Promise<{ preview?: RemovalPreview; error?: string }> {
+  const { data, error } = await supabase.rpc("staff_removal_preview", { p_business: businessId, p_staff: staffId });
+  return error ? { error: error.message.replace(/^.*?:\s*/, "") } : { preview: data as RemovalPreview };
+}
+export const removeStaffMember = (businessId: string, staffId: string, mode: "finalize" | "deactivate_keep", plan: PlanItem[], reason?: string) =>
+  supabase.rpc("remove_staff_member", { p_business: businessId, p_staff: staffId, p_mode: mode, p_plan: plan, p_reason: reason?.trim() || null });
+export const resolveStaffAppointments = (businessId: string, staffId: string, plan: PlanItem[], reason?: string) =>
+  supabase.rpc("resolve_staff_appointments", { p_business: businessId, p_staff: staffId, p_plan: plan, p_reason: reason?.trim() || null });
+export const removeTeamMember = (businessId: string, userId: string, reason?: string) => supabase.rpc("remove_team_member", { p_business: businessId, p_user: userId, p_reason: reason ?? null });
+export async function fetchOrphanedStaff(businessId: string) {
+  const { data } = await supabase.rpc("staff_with_orphaned_appointments", { p_business: businessId });
+  return (data ?? []) as { staff_id: string; staff_name: string; appointments: number; next_at: string | null }[];
+}
+export const PLAN_REASON_TEXT: Record<string, string> = {
+  conflict: "the replacement is no longer free at that time", staff_not_eligible: "the replacement isn't qualified for that service", outside_hours: "that's outside the replacement's working hours",
+  break: "the replacement is on a break then", blocked: "the replacement is off or the business is closed then", invalid_replacement: "the chosen replacement isn't available",
+  not_eligible: "it can no longer be changed (already started, finished or cancelled)", not_active: "it is no longer an active booking", unknown_action: "no decision was made",
+};
+/** Parses the all-or-nothing failure raised by the database into readable lines. */
+export function parsePlanFailure(message: string): { reference: string; why: string }[] | null {
+  const i = message.indexOf("PLAN_FAILED:");
+  if (i < 0) return null;
+  try {
+    return (JSON.parse(message.slice(i + "PLAN_FAILED:".length)) as { reference?: string; appointment_id?: string; reason: string }[])
+      .map((f) => ({ reference: f.reference ?? String(f.appointment_id).slice(0, 8), why: PLAN_REASON_TEXT[f.reason] ?? f.reason }));
+  } catch { return null; }
+}
