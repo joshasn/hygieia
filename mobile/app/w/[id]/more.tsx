@@ -1,55 +1,37 @@
 import { useRouter } from "expo-router";
+import { ArrowLeftRight, LogOut } from "lucide-react-native";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from "react-native";
-import { Button, Display, Eyebrow, Input, Notice } from "../../../src/components/ui";
-import { Label } from "../../../src/components/forms";
+import { Alert, Text, View } from "react-native";
+import { Badge, Button, Card, Group, Input, Loading, Notice, Page, PageTitle, Row, SectionLabel, sp } from "../../../src/components/biz";
+import { buildNav } from "../../../src/components/workspace-nav";
 import { formatHM, formatManilaDateTime, formatPHP, manilaToISO } from "../../../src/config/locale";
-import { cancelTimeOff, fetchMyServices, fetchMyWeeklyHours, fetchStaffProfile, fetchTimeOff, requestToLeave, requestTimeOff, saveStaffProfile, postAnnouncement } from "../../../src/lib/data";
+import { cancelTimeOff, fetchMyServices, fetchMyWeeklyHours, fetchStaffProfile, fetchTimeOff, requestToLeave, requestTimeOff, saveStaffProfile } from "../../../src/lib/data";
 import { useAsync } from "../../../src/lib/hooks";
 import { useWorkspace } from "../../../src/lib/workspace-context";
 import { c } from "../../../src/theme";
 
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
+const IN_TABS = new Set(["overview", "calendar", "bookings", "customers"]);
 
-function MenuRow({ title, sub, onPress }: { title: string; sub?: string; onPress: () => void }) {
-  return <Pressable onPress={onPress} style={{ padding: 16, borderWidth: 1, borderColor: c.line, backgroundColor: c.paper, marginBottom: 8, flexDirection: "row", justifyContent: "space-between" }}>
-    <View style={{ flex: 1 }}><Text>{title}</Text>{sub ? <Text style={{ fontSize: 12, color: c.stone }}>{sub}</Text> : null}</View><Text style={{ color: c.stone }}>›</Text></Pressable>;
-}
-
-function OwnerMore() {
-  const { ws, can } = useWorkspace();
+function ManagerMenu() {
+  const { ws } = useWorkspace();
   const router = useRouter();
-  const id = ws.business_id;
-  const go = (p: any) => router.push({ pathname: p, params: { id } });
-  const [title, setTitle] = useState(""); const [body, setBody] = useState(""); const [msg, setMsg] = useState<string>();
+  const sections = buildNav(ws).map((s) => ({ ...s, items: s.items.filter((i) => !IN_TABS.has(i.key)) })).filter((s) => s.items.length > 0);
   return (
-    <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 56 }}>
-      <Eyebrow>{ws.role === "owner" ? "Owner" : "Manager"}</Eyebrow>
-      <Display size={28}>More</Display>
-      <View style={{ height: 14 }} />
-      {can("manage_staff") || ws.role !== "staff" ? <MenuRow title="Staff management" sub="Invite, roles, permissions, services, removal" onPress={() => go("/staff-admin/[id]")} /> : null}
-      {can("approve_time_off") && <MenuRow title="Time-off requests" sub="Approve or reject" onPress={() => go("/time-off/[id]")} />}
-      <MenuRow title="Staff schedules" sub="Working hours and breaks" onPress={() => go("/workspace/staff/[id]")} />
-      <MenuRow title="Blocked dates & holidays" onPress={() => go("/workspace/blocked/[id]")} />
-      {can("manage_business_settings") && <MenuRow title="Booking rules & deposits" onPress={() => go("/workspace/rules/[id]")} />}
-      {(can("manage_services") || can("manage_business_settings")) && <MenuRow title="Business profile, services & hours" onPress={() => go("/workspace/[id]")} />}
-      {ws.role === "owner" && <MenuRow title="Subscription & billing" sub="Owner only" onPress={() => Alert.alert("Billing", "Plan and billing management arrives with the payment gateway integration.")} />}
-      <MenuRow title="Notifications" onPress={() => router.push("/notifications")} />
-      {can("manage_business_settings") && <>
-        <Label>Announce to the team</Label>
-        <Input label="Title" value={title} onChangeText={setTitle} autoCapitalize="sentences" />
-        <Input label="Message" value={body} onChangeText={setBody} multiline autoCapitalize="sentences" />
-        {msg ? <Notice>{msg}</Notice> : null}
-        <Button title="Send announcement" variant="secondary" onPress={async () => { const r = await postAnnouncement(id, title.trim(), body.trim()); setMsg(r.error ? r.error.message.replace(/^.*?:\s*/, "") : `Sent to ${r.data} team member(s).`); if (!r.error) { setTitle(""); setBody(""); } }} />
-      </>}
-      <View style={{ height: 18 }} />
-      <Button title="Switch to personal account" variant="secondary" onPress={() => router.replace("/account")} />
-    </ScrollView>
+    <Page>
+      <PageTitle title="More" subtitle={ws.name} />
+      {sections.map((s) => (
+        <View key={s.title} style={{ marginBottom: sp.lg }}>
+          <SectionLabel>{s.title}</SectionLabel>
+          <Group>{s.items.map((i, idx) => <Row key={i.key} icon={i.icon} title={i.label} right={i.soon ? <Badge label="Soon" /> : undefined} last={idx === s.items.length - 1} onPress={() => router.push(`/w/${ws.business_id}/${i.segment}` as never)} />)}</Group>
+        </View>))}
+      <Button title="Switch to Customer mode" icon={ArrowLeftRight} variant="secondary" onPress={() => router.replace("/account")} />
+    </Page>
   );
 }
 
-function StaffMore() {
+function StaffProfile() {
   const { ws } = useWorkspace();
   const router = useRouter();
   const sid = ws.staff_id;
@@ -73,50 +55,58 @@ function StaffMore() {
     if (r.error) setMsg({ kind: "error", text: r.error.message.replace(/^.*?:\s*/, "") }); else { setMsg({ kind: "info", text: "Request sent. You'll be notified when it's reviewed." }); setFrom(""); setTo(""); setWhy(""); off.reload(); }
   }
   const dateOf = (iso: string) => formatManilaDateTime(iso).split(",").slice(0, 2).join(",");
+  const tone = (s: string) => (s === "approved" ? "success" : s === "rejected" ? "danger" : "warning") as "success" | "danger" | "warning";
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 56 }} keyboardShouldPersistTaps="handled">
-      <Eyebrow>My profile</Eyebrow>
-      <Display size={28}>{ws.name}</Display>
-      <Text style={{ color: c.stone, marginTop: 6 }}>Role: Staff member · your access is limited to your own schedule and appointments.</Text>
+    <Page>
+      <PageTitle title="My profile" subtitle={`${ws.name} · Staff member`} />
+      <Text style={{ fontSize: 13, color: c.stone, marginBottom: sp.md }}>Your access is limited to your own schedule and appointments.</Text>
       {msg && <Notice kind={msg.kind === "error" ? "error" : "info"}>{msg.text}</Notice>}
 
-      <Label>Professional profile</Label>
-      <Input label="Biography" value={bio} onChangeText={setBio} multiline autoCapitalize="sentences" />
-      <Input label="Specialties (comma-separated)" value={spec} onChangeText={setSpec} autoCapitalize="sentences" />
-      <Button title="Save profile" variant="secondary" onPress={saveProfile} />
+      <Card style={{ marginBottom: sp.lg }}>
+        <SectionLabel>Professional profile</SectionLabel>
+        <Input label="Biography" value={bio} onChangeText={setBio} multiline autoCapitalize="sentences" />
+        <Input label="Specialties (comma-separated)" value={spec} onChangeText={setSpec} autoCapitalize="sentences" />
+        <Button title="Save profile" variant="secondary" onPress={saveProfile} />
+      </Card>
 
-      <Label>My services</Label>
-      {services.loading && !services.data ? <ActivityIndicator /> : (services.data ?? []).length === 0 ? <Notice>No services are assigned to you yet. Ask your manager.</Notice> :
-        (services.data ?? []).map((s) => <View key={s.id} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 8, borderBottomWidth: 1, borderColor: c.line }}><View><Text>{s.name}</Text><Text style={{ fontSize: 12, color: c.stone }}>{s.duration_minutes} min</Text></View><Text>{formatPHP(s.price_minor)}</Text></View>)}
+      <SectionLabel>My services</SectionLabel>
+      {services.loading && !services.data ? <Loading /> : (services.data ?? []).length === 0 ? <Notice>No services are assigned to you yet. Ask your manager.</Notice> :
+        <Group>{(services.data ?? []).map((s, i, arr) => <Row key={s.id} title={s.name} subtitle={`${s.duration_minutes} min`} right={<Text style={{ fontSize: 14, color: c.ink }}>{formatPHP(s.price_minor)}</Text>} last={i === arr.length - 1} />)}</Group>}
 
-      <Label>My working hours</Label>
-      {(hours.data ?? []).length === 0 ? <Text style={{ color: c.stone }}>Following the business opening hours.</Text> : [1, 2, 3, 4, 5, 6, 0].map((wd) => { const h = (hours.data ?? []).find((x) => x.weekday === wd); return <View key={wd} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 4 }}><Text style={{ color: c.stone }}>{DOW[wd]}</Text><Text>{!h || h.is_closed ? "Off" : `${formatHM(h.opens!)} – ${formatHM(h.closes!)}`}</Text></View>; })}
-      <Text style={{ fontSize: 12, color: c.stone, marginTop: 6 }}>Your manager sets your hours. Request changes by asking for time off or contacting them.</Text>
+      <View style={{ marginTop: sp.lg }}><SectionLabel>My working hours</SectionLabel></View>
+      <Card>
+        {(hours.data ?? []).length === 0 ? <Text style={{ color: c.stone }}>Following the business opening hours.</Text> : [1, 2, 3, 4, 5, 6, 0].map((wd) => { const h = (hours.data ?? []).find((x) => x.weekday === wd); return <View key={wd} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 4 }}><Text style={{ color: c.stone }}>{DOW[wd]}</Text><Text style={{ color: c.ink }}>{!h || h.is_closed ? "Off" : `${formatHM(h.opens!)} – ${formatHM(h.closes!)}`}</Text></View>; })}
+        <Text style={{ fontSize: 12, color: c.stone, marginTop: sp.sm }}>Your manager sets your hours.</Text>
+      </Card>
 
-      <Label>Request time off</Label>
-      <Input label="First day off (YYYY-MM-DD)" value={from} onChangeText={setFrom} />
-      <Input label="Last day off (YYYY-MM-DD)" value={to} onChangeText={setTo} />
-      <Input label="Reason (optional)" value={why} onChangeText={setWhy} autoCapitalize="sentences" />
-      <Button title="Send request" onPress={ask} />
+      <Card style={{ marginTop: sp.lg }}>
+        <SectionLabel>Request time off</SectionLabel>
+        <Input label="First day off (YYYY-MM-DD)" value={from} onChangeText={setFrom} />
+        <Input label="Last day off (YYYY-MM-DD)" value={to} onChangeText={setTo} />
+        <Input label="Reason (optional)" value={why} onChangeText={setWhy} autoCapitalize="sentences" />
+        <Button title="Send request" onPress={ask} />
+      </Card>
       {(off.data ?? []).map((r) => (
-        <View key={r.id} style={{ borderWidth: 1, borderColor: c.line, backgroundColor: c.paper, padding: 12, marginTop: 8 }}>
-          <Text>{dateOf(r.starts_at)} → {dateOf(new Date(new Date(r.ends_at).getTime() - 1000).toISOString())}</Text>
-          <Text style={{ fontSize: 12, color: r.status === "approved" ? c.sage : r.status === "rejected" ? c.danger : c.stone }}>{r.status}{r.review_note ? ` · ${r.review_note}` : ""}</Text>
-          {(r.status === "pending" || r.status === "approved") && new Date(r.ends_at) > new Date() && <Pressable onPress={async () => { await cancelTimeOff(r.id); off.reload(); }}><Text style={{ marginTop: 6, textDecorationLine: "underline" }}>Cancel request</Text></Pressable>}
-        </View>))}
+        <Card key={r.id} style={{ marginTop: sp.sm }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+            <Text style={{ fontSize: 14, color: c.ink, flex: 1 }}>{dateOf(r.starts_at)} to {dateOf(new Date(new Date(r.ends_at).getTime() - 1000).toISOString())}</Text>
+            <Badge label={r.status} tone={tone(r.status)} />
+          </View>
+          {r.review_note ? <Text style={{ fontSize: 12, color: c.stone, marginTop: 4 }}>{r.review_note}</Text> : null}
+          {(r.status === "pending" || r.status === "approved") && new Date(r.ends_at) > new Date() && <View style={{ marginTop: sp.sm, alignItems: "flex-start" }}><Button size="sm" variant="secondary" title="Cancel request" onPress={async () => { await cancelTimeOff(r.id); off.reload(); }} /></View>}
+        </Card>))}
 
-      <View style={{ height: 22 }} />
-      <Button title="Notifications" variant="secondary" onPress={() => router.push("/notifications")} />
-      <View style={{ height: 10 }} />
-      <Button title="Switch to personal account" variant="secondary" onPress={() => router.replace("/account")} />
-      <View style={{ height: 10 }} />
-      <Button title="Ask the owner to remove me" variant="secondary" onPress={() => Alert.alert("Ask to leave this business?", "Only the owner or a manager can remove your access, so your upcoming appointments are handled properly. They'll be notified.", [{ text: "Cancel", style: "cancel" }, { text: "Send request", onPress: async () => { const r = await requestToLeave(ws.business_id); Alert.alert(r.error ? "Couldn't send" : "Request sent", r.error ? r.error.message.replace(/^.*?:\s*/, "") : "The owner has been notified."); } }])} />
-    </ScrollView>
+      <View style={{ height: sp.xl }} />
+      <View style={{ gap: sp.sm }}>
+        <Button title="Switch to Customer mode" icon={ArrowLeftRight} variant="secondary" onPress={() => router.replace("/account")} />
+        <Button title="Ask the owner to remove me" icon={LogOut} variant="ghost" onPress={() => Alert.alert("Ask to leave this business?", "Only the owner or a manager can remove your access, so your upcoming appointments are handled properly. They'll be notified.", [{ text: "Cancel", style: "cancel" }, { text: "Send request", onPress: async () => { const r = await requestToLeave(ws.business_id); Alert.alert(r.error ? "Couldn't send" : "Request sent", r.error ? r.error.message.replace(/^.*?:\s*/, "") : "The owner has been notified."); } }])} />
+      </View>
+    </Page>
   );
 }
 
 export default function MoreTab() {
   const { isStaffMode } = useWorkspace();
-  return isStaffMode ? <StaffMore /> : <OwnerMore />;
+  return isStaffMode ? <StaffProfile /> : <ManagerMenu />;
 }

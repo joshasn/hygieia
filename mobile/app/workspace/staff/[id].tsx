@@ -1,7 +1,7 @@
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Switch, Text, View } from "react-native";
-import { Button, Display, Eyebrow, Input, Notice } from "../../../src/components/ui";
+import { Button, Display, Eyebrow, Input, Notice } from "../../../src/components/biz";
 import { HM, HoursEditor, Label, defaultHours } from "../../../src/components/forms";
 import { addStaffMember, fetchAllStaff, fetchStaffSchedule, saveStaffSchedule, setStaffActive } from "../../../src/lib/data";
 import { useAsync } from "../../../src/lib/hooks";
@@ -46,7 +46,7 @@ export default function StaffScreen() {
       {staff.loading && !staff.data ? <ActivityIndicator /> : (staff.data ?? []).map((m) => (
         <View key={m.id} style={{ borderWidth: 1, borderColor: c.line, backgroundColor: c.paper, marginBottom: 10 }}>
           <View style={{ flexDirection: "row", alignItems: "center", padding: 14 }}>
-            <Pressable style={{ flex: 1 }} onPress={() => openSchedule(m.id)}><Text>{m.display_name}</Text><Text style={{ fontSize: 12, color: c.stone }}>{open === m.id ? "Hide schedule ▲" : "Edit schedule ▼"}</Text></Pressable>
+            <Pressable style={{ flex: 1 }} onPress={() => openSchedule(m.id)}><Text>{m.display_name}</Text><Text style={{ fontSize: 12, color: c.stone }}>{open === m.id ? "Hide schedule" : "Edit schedule"}</Text></Pressable>
             <Switch value={m.is_active} onValueChange={async (v) => { const { error } = await setStaffActive(m.id, v); if (error) setMsg({ kind: "error", text: error.message.replace(/^.*?:\s*/, "") }); staff.reload(); }} />
           </View>
           {open === m.id && <View style={{ padding: 14, borderTopWidth: 1, borderColor: c.line }}>

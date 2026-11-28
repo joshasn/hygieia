@@ -1,7 +1,7 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, Switch, Text, TextInput, View } from "react-native";
-import { Button, Display, Eyebrow, Input, Notice } from "../../src/components/ui";
+import { Button, Card, Display, Eyebrow, Input, Notice, Page, PageTitle, SectionLabel } from "../../src/components/biz";
 import { formatHM, formatPHP } from "../../src/config/locale";
 import { addService, fetchBusinessInfo, fetchBusinessServices, fetchHours, saveHours, toggleService, updateBusinessInfo, type Hours } from "../../src/lib/data";
 import { useAsync } from "../../src/lib/hooks";
@@ -11,10 +11,13 @@ const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", 
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return <View style={{ marginTop: 36 }}><Display size={24}>{title}</Display><View style={{ marginTop: 12 }}>{children}</View></View>;
+  return <View><SectionLabel>{title}</SectionLabel><Card>{children}</Card></View>;
 }
 
-export default function Workspace() {
+type Part = "listing" | "bookings" | "services" | "hours" | "profile";
+/** Business settings. `only` limits it to some parts (used by the Services and Business Profile pages). */
+export default function Workspace({ only }: { only?: Part[] } = {}) {
+  const show = (p: Part) => !only || only.includes(p);
   const { id } = useLocalSearchParams<{ id: string }>();
   const info = useAsync(() => fetchBusinessInfo(String(id)), [id]);
   const router = useRouter();
@@ -58,31 +61,20 @@ export default function Workspace() {
     error ? say("error", "Couldn't update listing.") : info.reload();
   }
   return (
-    <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
-      <Stack.Screen options={{ title: b.name }} />
-      <Eyebrow>Business workspace</Eyebrow>
-      <Display size={32}>{b.name}</Display>
+    <Page>
+      <Stack.Screen options={{ title: only?.includes("services") ? "Services" : only?.includes("profile") ? "Business Profile" : "Business settings" }} />
+      <PageTitle title={only?.includes("services") ? "Services & hours" : only?.includes("profile") ? "Business profile" : b.name} subtitle={b.name} />
       {msg && <Notice kind={msg.kind === "error" ? "error" : "info"}>{msg.text}</Notice>}
 
-      <Section title="Listing">
+      {show("listing") && <Section title="Listing">
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderWidth: 1, borderColor: c.line, backgroundColor: c.paper, padding: 14 }}>
           <View style={{ flex: 1, paddingRight: 12 }}><Text>{b.is_published ? "Published" : "Not published"}</Text>
             <Text style={{ fontSize: 12, color: c.stone }}>{b.is_published ? "Visible to customers in Discover." : "Hidden until you publish."}</Text></View>
           <Switch value={b.is_published} onValueChange={togglePublish} />
         </View>
-      </Section>
+      </Section>}
 
-      <Section title="Bookings">
-        <Text style={{ color: c.stone, marginBottom: 12, lineHeight: 20 }}>Bookings are confirmed automatically. You control when you&apos;re available.</Text>
-        <View style={{ gap: 10 }}>
-          <Button title="Calendar" onPress={() => router.push({ pathname: "/workspace/calendar/[id]", params: { id: String(id) } })} />
-          <Button title="Booking rules & deposits" variant="secondary" onPress={() => router.push({ pathname: "/workspace/rules/[id]", params: { id: String(id) } })} />
-          <Button title="Staff & schedules" variant="secondary" onPress={() => router.push({ pathname: "/workspace/staff/[id]", params: { id: String(id) } })} />
-          <Button title="Blocked dates & time off" variant="secondary" onPress={() => router.push({ pathname: "/workspace/blocked/[id]", params: { id: String(id) } })} />
-        </View>
-      </Section>
-
-      <Section title="Services & prices">
+      {show("services") && <Section title="Services & prices">
         {(services.data ?? []).map((s) => (
           <View key={s.id} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: 1, borderColor: c.line }}>
             <View style={{ flex: 1 }}><Text>{s.name}</Text><Text style={{ fontSize: 12, color: c.stone }}>{formatPHP(s.price_minor)} · {s.duration_minutes} min</Text></View>
@@ -95,9 +87,9 @@ export default function Workspace() {
           <View style={{ flex: 1 }}><Input label="Minutes" value={svc.minutes} onChangeText={(v) => setSvc({ ...svc, minutes: v })} keyboardType="number-pad" /></View>
         </View>
         <Button title="Add service" variant="secondary" onPress={newService} />
-      </Section>
+      </Section>}
 
-      <Section title="Opening hours (Philippine time)">
+      {show("hours") && <Section title="Opening hours (Philippine time)">
         {hours.map((h, i) => (
           <View key={h.weekday} style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }}>
             <Text style={{ width: 84 }}>{DAYS[h.weekday].slice(0, 3)}</Text>
@@ -109,9 +101,9 @@ export default function Workspace() {
               {HM.test(h.opens ?? "") && <Text style={{ fontSize: 11, color: c.stone }}>{formatHM(h.opens!)}</Text>}</>}
           </View>))}
         <Button title="Save hours" variant="secondary" onPress={saveHrs} />
-      </Section>
+      </Section>}
 
-      <Section title="Business profile">
+      {show("profile") && <Section title="Business profile">
         <Input label="Name" value={form.name} onChangeText={(v) => setForm({ ...form, name: v })} autoCapitalize="words" />
         <Input label="Tagline" value={form.tagline} onChangeText={(v) => setForm({ ...form, tagline: v })} autoCapitalize="sentences" />
         <Input label="About" value={form.description} onChangeText={(v) => setForm({ ...form, description: v })} multiline autoCapitalize="sentences" />
@@ -119,7 +111,7 @@ export default function Workspace() {
         <Input label="Barangay" value={form.barangay} onChangeText={(v) => setForm({ ...form, barangay: v })} autoCapitalize="words" />
         <Button title="Save profile" onPress={saveProfile} />
         <Text style={{ fontSize: 12, color: c.stone, marginTop: 10 }}>Photo uploads and staff accounts are planned for the next phase.</Text>
-      </Section>
-    </ScrollView>
+      </Section>}
+    </Page>
   );
 }

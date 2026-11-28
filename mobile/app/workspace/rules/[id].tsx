@@ -1,7 +1,7 @@
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, ScrollView, Switch, Text, View } from "react-native";
-import { Button, Display, Eyebrow, Input, Notice } from "../../../src/components/ui";
+import { Button, Display, Eyebrow, Input, Notice } from "../../../src/components/biz";
 import { Chips, Label } from "../../../src/components/forms";
 import { fetchBookingSettings, updateBookingSettings, type BookingSettings } from "../../../src/lib/data";
 import { useAsync } from "../../../src/lib/hooks";

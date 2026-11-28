@@ -143,10 +143,10 @@ export type BookingStatus = "pending_payment" | "confirmed" | "completed" | "can
 export type Booking = {
   id: string; reference: string; status: BookingStatus; starts_at: string; ends_at: string; payment_status: string; price_minor: number | null; deposit_minor: number; paid_minor: number;
   refund_due_minor: number; hold_expires_at: string | null; rescheduled_count: number; business_id: string; service_id: string | null; staff_id: string | null; notes: string | null;
-  business: { name: string; slug: string; street_address: string | null; barangay: string | null; city_municipality: string | null; latitude: number | null; longitude: number | null } | null;
+  business: { name: string; slug: string; logo_url: string | null; cover_image_url: string | null; phone: string | null; email: string | null; street_address: string | null; barangay: string | null; city_municipality: string | null; latitude: number | null; longitude: number | null } | null;
   service: { name: string; duration_minutes: number } | null; staff: { display_name: string } | null;
 };
-const BOOKING_SELECT = "id, reference, status, starts_at, ends_at, payment_status, price_minor, deposit_minor, paid_minor, refund_due_minor, hold_expires_at, rescheduled_count, business_id, service_id, staff_id, notes, business:businesses(name, slug, street_address, barangay, city_municipality, latitude, longitude), service:services(name, duration_minutes), staff:staff_members(display_name)";
+const BOOKING_SELECT = "id, reference, status, starts_at, ends_at, payment_status, price_minor, deposit_minor, paid_minor, refund_due_minor, hold_expires_at, rescheduled_count, business_id, service_id, staff_id, notes, business:businesses(name, slug, logo_url, cover_image_url, phone, email, street_address, barangay, city_municipality, latitude, longitude), service:services(name, duration_minutes), staff:staff_members(display_name)";
 export async function fetchBooking(id: string): Promise<Booking | null> {
   const { data } = await supabase.from("appointments").select(BOOKING_SELECT).eq("id", id).maybeSingle();
   return (data as unknown as Booking) ?? null;
@@ -374,4 +374,16 @@ export function parsePlanFailure(message: string): { reference: string; why: str
     return (JSON.parse(message.slice(i + "PLAN_FAILED:".length)) as { reference?: string; appointment_id?: string; reason: string }[])
       .map((f) => ({ reference: f.reference ?? String(f.appointment_id).slice(0, 8), why: PLAN_REASON_TEXT[f.reason] ?? f.reason }));
   } catch { return null; }
+}
+
+// ───────────── customer tabs: favorites + inspiration (real data only) ─────────────
+export async function fetchFavoriteBusinesses(userId: string) {
+  const { data } = await supabase.from("favorites").select("business:businesses(id, slug, name, city_municipality, cover_image_url, logo_url)").eq("user_id", userId).order("created_at", { ascending: false });
+  return ((data ?? []) as any[]).map((r) => r.business).filter(Boolean) as { id: string; slug: string; name: string; city_municipality: string | null; cover_image_url: string | null; logo_url: string | null }[];
+}
+export type InspirationItem = { id: string; image_url: string; caption: string | null; business: { slug: string; name: string } | null; style: { name: string } | null; category: { name: string } | null };
+/** Inspiration photos businesses have published. RLS only returns published, active businesses. */
+export async function fetchInspiration(): Promise<InspirationItem[]> {
+  const { data } = await supabase.from("inspiration_media").select("id, image_url, caption, business:businesses(slug, name), style:inspiration_styles(name), category:inspiration_categories(name)").order("created_at", { ascending: false }).limit(60);
+  return (data ?? []) as unknown as InspirationItem[];
 }

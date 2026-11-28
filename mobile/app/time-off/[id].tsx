@@ -1,6 +1,6 @@
 import { Stack, useLocalSearchParams } from "expo-router";
 import { ActivityIndicator, Alert, ScrollView, Text, View } from "react-native";
-import { Button, Display, Eyebrow, Notice } from "../../src/components/ui";
+import { Button, Display, Eyebrow, Notice } from "../../src/components/biz";
 import { formatManilaDateTime } from "../../src/config/locale";
 import { fetchTimeOff, reviewTimeOff } from "../../src/lib/data";
 import { useAsync } from "../../src/lib/hooks";
@@ -9,7 +9,7 @@ import { c } from "../../src/theme";
 export default function TimeOffReview() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const q = useAsync(() => fetchTimeOff(String(id)), [id]);
-  const range = (a: string, b: string) => `${formatManilaDateTime(a).split(",").slice(0, 2).join(",")} → ${formatManilaDateTime(new Date(new Date(b).getTime() - 1000).toISOString()).split(",").slice(0, 2).join(",")}`;
+  const range = (a: string, b: string) => `${formatManilaDateTime(a).split(",").slice(0, 2).join(",")} to ${formatManilaDateTime(new Date(new Date(b).getTime() - 1000).toISOString()).split(",").slice(0, 2).join(",")}`;
 
   async function decide(rid: string, approve: boolean) {
     const r = await reviewTimeOff(rid, approve);

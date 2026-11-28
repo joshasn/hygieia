@@ -1,7 +1,7 @@
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
-import { Button, Display, Eyebrow, Input, Notice } from "../../../src/components/ui";
+import { Button, Display, Eyebrow, Input, Notice } from "../../../src/components/biz";
 import { Chips, Label } from "../../../src/components/forms";
 import { formatManilaDateTime, manilaDate, manilaToISO } from "../../../src/config/locale";
 import { addBlockedDate, fetchAllStaff, fetchBlockedDates, removeBlockedDate } from "../../../src/lib/data";
@@ -42,7 +42,7 @@ export default function Blocked() {
       <Text style={{ marginTop: 28, marginBottom: 8, fontSize: 11, letterSpacing: 2, color: c.stone }}>UPCOMING</Text>
       {list.loading && !list.data ? <ActivityIndicator /> : (list.data ?? []).length === 0 ? <Notice>Nothing blocked.</Notice> : (list.data ?? []).map((b) => (
         <View key={b.id} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: 1, borderColor: c.line }}>
-          <View style={{ flex: 1 }}><Text>{formatManilaDateTime(b.starts_at)} → {formatManilaDateTime(new Date(new Date(b.ends_at).getTime() - 1000).toISOString())}</Text>
+          <View style={{ flex: 1 }}><Text>{formatManilaDateTime(b.starts_at)} to {formatManilaDateTime(new Date(new Date(b.ends_at).getTime() - 1000).toISOString())}</Text>
             <Text style={{ fontSize: 12, color: c.stone }}>{b.reason ?? "Blocked"} · {b.staff_id ? (staff.data ?? []).find((m) => m.id === b.staff_id)?.display_name ?? "Staff" : "Whole business"}</Text></View>
           <Pressable onPress={async () => { await removeBlockedDate(b.id); list.reload(); }}><Text style={{ textDecorationLine: "underline" }}>Remove</Text></Pressable>
         </View>))}

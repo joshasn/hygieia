@@ -20,7 +20,7 @@ export type Application = {
 export type Requirement = { id: string; doc_type: string; label: string; description: string | null; is_required: boolean };
 export type AppDocument = { id: string; doc_type: string; file_name: string; mime_type: string; size_bytes: number; storage_path: string };
 export type ReviewEntry = { id: string; action: string; reason: string | null; created_at: string; to_status: AppStatus | null };
-export type AppNotification = { id: string; type: string; title: string; body: string | null; application_id: string | null; read_at: string | null; created_at: string };
+export type AppNotification = { id: string; type: string; title: string; body: string | null; application_id: string | null; appointment_id: string | null; read_at: string | null; created_at: string };
 
 /** Customer-facing copy for each status (the wording is part of the product spec). */
 export const STATUS_COPY: Record<AppStatus, { label: string; message: string }> = {
@@ -96,7 +96,7 @@ export async function removeDocument(doc: AppDocument) {
 
 // ───── notifications (in-app now; push tokens table is ready for Expo push later) ─────
 export async function fetchNotifications(userId: string): Promise<AppNotification[]> {
-  const { data } = await supabase.from("notifications").select("id, type, title, body, application_id, read_at, created_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(50);
+  const { data } = await supabase.from("notifications").select("id, type, title, body, application_id, appointment_id, read_at, created_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(50);
   return (data ?? []) as AppNotification[];
 }
 export const markNotificationRead = (id: string) => supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("id", id);

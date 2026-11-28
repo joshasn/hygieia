@@ -18,7 +18,7 @@ export default function Notifications() {
       <Stack.Screen options={{ title: "Notifications" }} />
       {items.length === 0 && <Notice>You&apos;re all caught up.</Notice>}
       {items.map((n) => (
-        <Pressable key={n.id} onPress={async () => { if (!n.read_at) await markNotificationRead(n.id); if (n.application_id) router.push({ pathname: "/application/[id]", params: { id: n.application_id } }); else q.reload(); }}
+        <Pressable key={n.id} onPress={async () => { if (!n.read_at) await markNotificationRead(n.id); if (n.appointment_id) router.push({ pathname: "/booking/[id]", params: { id: n.appointment_id } }); else if (n.application_id) router.push({ pathname: "/application/[id]", params: { id: n.application_id } }); else q.reload(); }}
           style={{ borderWidth: 1, borderColor: n.read_at ? c.line : c.ink, backgroundColor: c.paper, padding: 14, marginBottom: 10 }}>
           <View style={{ flexDirection: "row", justifyContent: "space-between" }}><Text style={{ fontWeight: n.read_at ? "400" : "600" }}>{n.title}</Text>{!n.read_at && <Text style={{ color: c.clay }}>●</Text>}</View>
           {n.body ? <Text style={{ color: c.stone, marginTop: 4, lineHeight: 20 }}>{n.body}</Text> : null}

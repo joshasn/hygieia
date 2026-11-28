@@ -21,7 +21,6 @@ export default function RootLayout() {
         <Stack.Screen name="apply/[id]" options={{ title: "Business application" }} />
         <Stack.Screen name="application/[id]" options={{ title: "Application" }} />
         <Stack.Screen name="notifications" options={{ title: "Notifications" }} />
-        <Stack.Screen name="workspace/calendar/[id]" options={{ title: "Calendar" }} />
         <Stack.Screen name="workspace/rules/[id]" options={{ title: "Booking rules" }} />
         <Stack.Screen name="workspace/staff/[id]" options={{ title: "Staff" }} />
         <Stack.Screen name="workspace/blocked/[id]" options={{ title: "Blocked dates" }} />

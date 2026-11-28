@@ -1,23 +1,21 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import * as Calendar from "expo-calendar";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Linking, Platform, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { Button, Display, Eyebrow, Notice } from "../../src/components/ui";
 import { formatManilaDateTime, formatPHP } from "../../src/config/locale";
-import { cancelBooking, fetchBooking, startCheckout, type BookingStatus } from "../../src/lib/data";
+import { BusinessAvatar, STATUS_LABEL as CARD_LABEL, paymentSummary } from "../../src/components/BookingCard";
+import { cancelBooking, fetchBooking, fetchBookingSettings, startCheckout, type BookingStatus } from "../../src/lib/data";
 import { useAsync, useRealtime } from "../../src/lib/hooks";
 import { c } from "../../src/theme";
 
-export const STATUS_LABEL: Record<BookingStatus, string> = {
-  pending_payment: "Pending payment", confirmed: "Confirmed", completed: "Completed", cancelled_by_customer: "Cancelled by you",
-  cancelled_by_business: "Cancelled by the business", no_show: "No-show", refunded: "Refunded", expired: "Expired (payment not completed)",
-};
-const PAY_LABEL: Record<string, string> = { none: "No payment due", pending: "Awaiting payment", paid: "Paid", failed: "Payment failed", refund_pending: "Refund on its way", refunded: "Refunded", forfeited: "Deposit not refundable" };
+export const STATUS_LABEL: Record<BookingStatus, string> = CARD_LABEL;
 
 export default function BookingScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const q = useAsync(() => fetchBooking(String(id)), [id]);
+  const policy = useAsync(async () => { const bk = await fetchBooking(String(id)); return bk ? fetchBookingSettings(bk.business_id) : null; }, [id]);
   const [now, setNow] = useState(Date.now());
   useRealtime("appointments", `id=eq.${id}`, q.reload, String(id));                 // flips to Confirmed the moment the verified payment lands
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
@@ -29,7 +27,11 @@ export default function BookingScreen() {
   const pending = b.status === "pending_payment";
   const left = b.hold_expires_at ? Math.max(0, Math.floor((new Date(b.hold_expires_at).getTime() - now) / 1000)) : 0;
   const address = [b.business?.street_address, b.business?.barangay, b.business?.city_municipality].filter(Boolean).join(", ");
+  const live = (confirmed || pending) && new Date(b.ends_at) > new Date();          // only upcoming bookings can be changed
   const canChange = confirmed && new Date(b.starts_at) > new Date();
+  const total = b.price_minor ?? 0;
+  const st = policy.data;
+  const freeUntil = st ? new Date(new Date(b.starts_at).getTime() - st.cancellation_window_hours * 3600000) : null;
 
   async function addToCalendar() {
     try {
@@ -62,6 +64,19 @@ export default function BookingScreen() {
       } }]);
   }
 
+  const rows: [string, string | undefined][] = [
+    ["Service", `${b.service?.name ?? "—"}${b.service?.duration_minutes ? ` · ${b.service.duration_minutes} min` : ""}`],
+    ["Professional", b.staff?.display_name ?? "—"],
+    ["When", formatManilaDateTime(b.starts_at)],
+    ["Where", address || "—"],
+    ["Status", STATUS_LABEL[b.status]],
+    ["Total price", total ? formatPHP(total) : "—"],
+    ["Deposit", b.deposit_minor > 0 ? formatPHP(b.deposit_minor) : "None required"],
+    ["Paid so far", formatPHP(b.paid_minor)],
+    ["Payment", paymentSummary(b)],
+    ["Booking reference", b.reference],
+  ];
+
   return (
     <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 56 }}>
       <Stack.Screen options={{ title: "Booking" }} />
@@ -70,22 +85,43 @@ export default function BookingScreen() {
         <Notice>{left > 0 ? `Your time is held for ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}. It's confirmed once the payment is verified.` : "The hold is ending. If you've paid, this will update in a moment."}</Notice></>}
       {!confirmed && !pending && <><Eyebrow>Booking</Eyebrow><Display size={32}>{STATUS_LABEL[b.status]}</Display></>}
 
-      <View style={{ borderWidth: 1, borderColor: c.line, backgroundColor: c.paper, padding: 16, marginTop: 16 }}>
-        {([["Business", b.business?.name], ["Service", b.service?.name], ["Professional", b.staff?.display_name ?? "—"], ["When", formatManilaDateTime(b.starts_at)],
-           ["Where", address || "—"], ["Status", STATUS_LABEL[b.status]], ["Payment", `${PAY_LABEL[b.payment_status] ?? b.payment_status}${b.paid_minor > 0 ? ` · ${formatPHP(b.paid_minor)}` : b.deposit_minor > 0 && pending ? ` · ${formatPHP(b.deposit_minor)} due` : ""}`],
-           ["Booking reference", b.reference]] as [string, string | undefined][]).map(([k, v]) => (
+      <Pressable onPress={() => b.business && router.push({ pathname: "/b/[slug]", params: { slug: b.business.slug } })} style={{ flexDirection: "row", alignItems: "center", marginTop: 16 }}>
+        <BusinessAvatar b={b.business} size={48} /><Text style={{ marginLeft: 12, fontSize: 17, flex: 1 }}>{b.business?.name}</Text><Text style={{ color: c.stone }}>View ›</Text>
+      </Pressable>
+
+      <View style={{ borderWidth: 1, borderColor: c.line, backgroundColor: c.paper, padding: 16, marginTop: 14 }}>
+        {rows.map(([k, v]) => (
           <View key={k} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 8, borderBottomWidth: 1, borderColor: c.line }}>
             <Text style={{ color: c.stone }}>{k}</Text><Text style={{ flex: 1, textAlign: "right", fontWeight: k === "Booking reference" ? "700" : "400" }} selectable>{v || "—"}</Text></View>))}
       </View>
       {b.refund_due_minor > 0 && <Notice>A refund of {formatPHP(b.refund_due_minor)} is being processed.</Notice>}
 
+      {(b.business?.phone || b.business?.email) && (
+        <View style={{ borderWidth: 1, borderColor: c.line, backgroundColor: c.paper, padding: 16, marginTop: 12 }}>
+          <Text style={{ fontSize: 11, letterSpacing: 2, color: c.stone, marginBottom: 6 }}>CONTACT THE BUSINESS</Text>
+          {b.business?.phone && <Pressable onPress={() => Linking.openURL(`tel:${b.business!.phone!.replace(/[^+\d]/g, "")}`)}><Text style={{ paddingVertical: 4, textDecorationLine: "underline" }}>Call {b.business.phone}</Text></Pressable>}
+          {b.business?.email && <Pressable onPress={() => Linking.openURL(`mailto:${b.business!.email}`)}><Text style={{ paddingVertical: 4, textDecorationLine: "underline" }}>Email {b.business.email}</Text></Pressable>}
+          <Text style={{ fontSize: 12, color: c.stone, marginTop: 6 }}>In-app messaging isn&apos;t available yet.</Text>
+        </View>)}
+
+      {live && st && (
+        <View style={{ marginTop: 12 }}>
+          <Text style={{ fontSize: 11, letterSpacing: 2, color: c.stone, marginBottom: 6 }}>CANCELLATION & RESCHEDULING</Text>
+          <Text style={{ fontSize: 13, color: c.stone, lineHeight: 19 }}>
+            {st.allow_customer_cancellation ? `You can cancel until ${freeUntil ? formatManilaDateTime(freeUntil.toISOString()) : "the cancellation deadline"}${b.paid_minor > 0 ? ` and your deposit is ${st.early_cancel_refund === "full" ? "refunded" : "not refundable"}; after that it is ${st.late_cancel_refund === "full" ? "refunded" : "forfeited"}` : ""}.` : "This business doesn't allow online cancellation — please contact them."}
+            {" "}{st.allow_customer_reschedule ? `You can reschedule up to ${st.reschedule_window_hours} hours before.` : "Online rescheduling isn't available for this business."}
+          </Text>
+        </View>)}
+      {!live && (b.status === "completed" || b.status.startsWith("cancelled") || b.status === "no_show" || b.status === "refunded" || b.status === "expired") && (
+        <Notice>This booking can no longer be changed.</Notice>)}
+
       <View style={{ gap: 10, marginTop: 18 }}>
-        {pending && <Button title="Continue to payment" onPress={payNow} />}
-        {confirmed && <Button title="Add to calendar" variant="secondary" onPress={addToCalendar} />}
+        {pending && live && <Button title="Continue to payment" onPress={payNow} />}
+        {confirmed && live && <Button title="Add to calendar" variant="secondary" onPress={addToCalendar} />}
         {(confirmed || b.status === "completed") && <Button title="Get directions" variant="secondary" onPress={directions} />}
-        {canChange && <Button title="Reschedule" variant="secondary" onPress={() => router.push({ pathname: "/reschedule/[id]", params: { id: b.id } })} />}
-        {(confirmed || pending) && <Button title="Cancel booking" variant="secondary" onPress={cancel} />}
-        <Button title="Back to my bookings" onPress={() => router.replace("/account")} />
+        {canChange && st?.allow_customer_reschedule !== false && <Button title="Reschedule" variant="secondary" onPress={() => router.push({ pathname: "/reschedule/[id]", params: { id: b.id } })} />}
+        {live && <Button title="Cancel booking" variant="secondary" onPress={cancel} />}
+        <Button title="Back to my bookings" onPress={() => router.replace("/bookings")} />
       </View>
     </ScrollView>
   );

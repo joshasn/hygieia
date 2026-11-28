@@ -1,30 +1,144 @@
-import { Tabs, useLocalSearchParams, useRouter } from "expo-router";
-import { ColorValue, Pressable, Text } from "react-native";
+import { Tabs, usePathname, useRouter } from "expo-router";
+import { ArrowLeftRight, Bell, CalendarCheck, CalendarDays, ChevronLeft, Ellipsis, LayoutDashboard, UserRound, Users, type LucideIcon } from "lucide-react-native";
+import { useState } from "react";
+import { ColorValue, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { Avatar, Badge, Icon, radius, sp } from "../../../src/components/biz";
+import { buildNav } from "../../../src/components/workspace-nav";
+import { fetchNotifications } from "../../../src/lib/applications";
+import { useAuth } from "../../../src/lib/auth";
+import { useAsync } from "../../../src/lib/hooks";
 import { WorkspaceProvider, useWorkspace } from "../../../src/lib/workspace-context";
 import { c } from "../../../src/theme";
 
-const icon = (g: string) => ({ color }: { color: ColorValue }) => <Text style={{ color, fontSize: 18 }}>{g}</Text>;
+const WIDE = 820;
+const TAB_SEGMENTS = ["", "calendar", "bookings", "customers", "more"];
+const HIDDEN = ["services", "staff", "profile", "portfolio", "ai-receptionist", "ai-marketing", "inspiration", "analytics", "billing", "settings", "help", "rules", "schedules", "blocked", "time-off"];
 
-function Shell() {
-  const { ws, isStaffMode, can } = useWorkspace();
+function useCurrentSegment(id: string) {
+  const p = usePathname();
+  const rest = p.replace(new RegExp(`^/w/${id}/?`), "");
+  return rest.split("/")[0] ?? "";
+}
+
+function RoleBadge() {
+  const { ws } = useWorkspace();
+  return <Badge label={ws.role === "owner" ? "Owner" : ws.role === "manager" ? "Manager" : "Staff"} tone="neutral" />;
+}
+
+/** Wide screens: persistent sidebar (brand, business, grouped navigation, mode switcher). */
+function Sidebar() {
+  const { ws } = useWorkspace();
   const router = useRouter();
-  const managerView = !isStaffMode;
+  const { session } = useAuth();
+  const seg = useCurrentSegment(ws.business_id);
+  const nav = buildNav(ws);
   return (
-    <Tabs screenOptions={{
-      headerStyle: { backgroundColor: c.ivory }, headerShadowVisible: false, headerTitleStyle: { fontSize: 16 },
-      headerRight: () => <Pressable onPress={() => router.replace("/account")} style={{ paddingRight: 16 }}><Text style={{ color: c.ink, textDecorationLine: "underline" }}>Personal</Text></Pressable>,
-      tabBarActiveTintColor: c.ink, tabBarInactiveTintColor: c.stone, tabBarStyle: { backgroundColor: c.ivory, borderTopColor: c.line }, tabBarLabelStyle: { fontSize: 11 },
-    }}>
-      <Tabs.Screen name="index" options={{ title: managerView ? "Overview" : "My Dashboard", headerTitle: ws.name, tabBarIcon: icon("◐") }} />
-      <Tabs.Screen name="calendar" options={{ title: managerView ? "Calendar" : "My Schedule", headerTitle: ws.name, tabBarIcon: icon("▦") }} />
-      <Tabs.Screen name="bookings" options={{ title: managerView ? "Bookings" : "My Appointments", headerTitle: ws.name, tabBarIcon: icon("✓") }} />
-      <Tabs.Screen name="customers" options={{ title: "Customers", headerTitle: ws.name, tabBarIcon: icon("☺"), href: managerView && can("view_all_appointments") ? undefined : null }} />
-      <Tabs.Screen name="more" options={{ title: managerView ? "More" : "My Profile", headerTitle: ws.name, tabBarIcon: icon(managerView ? "…" : "○") }} />
-    </Tabs>
+    <View style={{ width: 264, backgroundColor: c.paper, borderRightWidth: 1, borderRightColor: c.line }}>
+      <ScrollView contentContainerStyle={{ padding: sp.lg }}>
+        <Text style={{ fontSize: 13, fontWeight: "700", letterSpacing: 3, color: c.ink, marginBottom: sp.lg }}>HYGIEIA</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: sp.md, paddingBottom: sp.lg, borderBottomWidth: 1, borderBottomColor: c.line }}>
+          <Avatar name={ws.name} size={40} />
+          <View style={{ flex: 1 }}><Text numberOfLines={1} style={{ fontSize: 14, fontWeight: "600", color: c.ink }}>{ws.name}</Text><View style={{ flexDirection: "row", gap: 6, marginTop: 4 }}><Badge label="Business mode" tone="info" /></View></View>
+        </View>
+        {nav.map((sec) => (
+          <View key={sec.title} style={{ marginTop: sp.lg }}>
+            <Text style={{ fontSize: 11, fontWeight: "600", letterSpacing: 0.8, color: c.stone, marginBottom: 6, paddingHorizontal: sp.sm }}>{sec.title.toUpperCase()}</Text>
+            {sec.items.map((it) => {
+              const active = it.segment === seg;
+              return (
+                <Pressable key={it.key} onPress={() => router.push(it.segment ? `/w/${ws.business_id}/${it.segment}` : `/w/${ws.business_id}`)} accessibilityRole="button" accessibilityState={{ selected: active }}
+                  style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: sp.md, minHeight: 40, paddingHorizontal: sp.sm, borderRadius: radius, backgroundColor: active ? c.sand : pressed ? c.ivory : "transparent" })}>
+                  <Icon as={it.icon} size={17} color={active ? c.ink : c.stone} />
+                  <Text style={{ flex: 1, fontSize: 14, color: active ? c.ink : c.stone, fontWeight: active ? "600" : "400" }}>{it.label}</Text>
+                  {it.soon ? <Text style={{ fontSize: 10, color: c.stone }}>Soon</Text> : null}
+                </Pressable>);
+            })}
+          </View>))}
+      </ScrollView>
+      <View style={{ padding: sp.lg, borderTopWidth: 1, borderTopColor: c.line, gap: sp.sm }}>
+        <Text numberOfLines={1} style={{ fontSize: 12, color: c.stone }}>{session?.user.email}</Text>
+        <Pressable onPress={() => router.replace("/account")} accessibilityRole="button" style={{ flexDirection: "row", alignItems: "center", gap: sp.sm, minHeight: 40, paddingHorizontal: sp.md, borderWidth: 1, borderColor: c.line, borderRadius: radius }}>
+          <Icon as={ArrowLeftRight} size={16} /><Text style={{ fontSize: 13, fontWeight: "600", color: c.ink }}>Switch to Customer mode</Text></Pressable>
+      </View>
+    </View>
   );
 }
 
-export default function WorkspaceLayout() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  return <WorkspaceProvider businessId={String(id)}><Shell /></WorkspaceProvider>;
+/** Top bar for every workspace page: back (sub-pages) or business, notifications, mode switch. */
+function TopBar({ title }: { title: string }) {
+  const { ws } = useWorkspace();
+  const router = useRouter();
+  const { session } = useAuth();
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const seg = useCurrentSegment(ws.business_id);
+  const sub = !TAB_SEGMENTS.includes(seg);
+  const unread = useAsync(() => (session ? fetchNotifications(session.user.id).then((n) => n.filter((x) => !x.read_at).length) : Promise.resolve(0)), [session?.user.id, seg]);
+  const wide = width >= WIDE;
+  return (
+    <View style={{ paddingTop: wide ? 0 : insets.top, backgroundColor: c.paper, borderBottomWidth: 1, borderBottomColor: c.line }}>
+      <View style={{ minHeight: 52, flexDirection: "row", alignItems: "center", paddingHorizontal: sp.lg, gap: sp.md }}>
+        {sub ? (
+          <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace(`/w/${ws.business_id}/more`))} accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}><Icon as={ChevronLeft} size={22} /></Pressable>
+        ) : !wide ? <Avatar name={ws.name} size={30} /> : null}
+        <View style={{ flex: 1 }}>
+          <Text numberOfLines={1} style={{ fontSize: 16, fontWeight: "600", color: c.ink }}>{title}</Text>
+          {!wide && !sub ? <Text numberOfLines={1} style={{ fontSize: 11, color: c.stone }}>{ws.name}</Text> : null}
+        </View>
+        {!wide && <RoleBadge />}
+        <Pressable onPress={() => router.push("/notifications")} accessibilityRole="button" accessibilityLabel="Notifications" hitSlop={8} style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
+          <Icon as={Bell} size={20} />
+          {(unread.data ?? 0) > 0 && <View style={{ position: "absolute", top: 5, right: 4, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: c.clay, alignItems: "center", justifyContent: "center", paddingHorizontal: 3 }}><Text style={{ color: "#fff", fontSize: 10, fontWeight: "700" }}>{unread.data}</Text></View>}
+        </Pressable>
+        {!wide && <Pressable onPress={() => router.replace("/account")} accessibilityRole="button" accessibilityLabel="Switch to customer mode" hitSlop={8} style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}><Icon as={ArrowLeftRight} size={19} /></Pressable>}
+      </View>
+    </View>
+  );
 }
+
+const tabIcon = (I: LucideIcon) => ({ color }: { color: ColorValue }) => <I size={21} color={color as string} strokeWidth={1.75} />;
+
+function Shell() {
+  const { ws, isStaffMode, can } = useWorkspace();
+  const { width } = useWindowDimensions();
+  const wide = width >= WIDE;
+  const mgr = !isStaffMode;
+  const label = (m: string, s: string) => (mgr ? m : s);
+  const hidden = HIDDEN.map((name) => <Tabs.Screen key={name} name={name} options={{ href: null, title: titleFor(name) }} />);
+  return (
+    <View style={{ flex: 1, flexDirection: "row", backgroundColor: c.ivory }}>
+      {wide && <Sidebar />}
+      <View style={{ flex: 1 }}>
+        <Tabs backBehavior="history"
+          tabBar={wide ? () => null : undefined}
+          screenOptions={{
+            header: ({ options }) => <TopBar title={String(options.title ?? ws.name)} />,
+            tabBarActiveTintColor: c.ink, tabBarInactiveTintColor: c.stone,
+            tabBarStyle: { backgroundColor: c.paper, borderTopColor: c.line, borderTopWidth: 1, height: 62, paddingTop: 6, paddingBottom: 8 },
+            tabBarLabelStyle: { fontSize: 11, fontWeight: "500" },
+          }}>
+          <Tabs.Screen name="index" options={{ title: label("Overview", "My Dashboard"), tabBarLabel: label("Overview", "Dashboard"), tabBarIcon: tabIcon(LayoutDashboard) }} />
+          <Tabs.Screen name="calendar" options={{ title: label("Calendar", "My Schedule"), tabBarLabel: label("Calendar", "Schedule"), tabBarIcon: tabIcon(CalendarDays) }} />
+          <Tabs.Screen name="bookings" options={{ title: label("Bookings", "My Appointments"), tabBarLabel: label("Bookings", "Appointments"), tabBarIcon: tabIcon(CalendarCheck) }} />
+          <Tabs.Screen name="customers" options={{ title: "Customers", tabBarIcon: tabIcon(Users), href: mgr && can("view_all_appointments") ? undefined : null }} />
+          <Tabs.Screen name="more" options={{ title: label("More", "My Profile"), tabBarLabel: label("More", "Profile"), tabBarIcon: tabIcon(mgr ? Ellipsis : UserRound) }} />
+          {hidden}
+        </Tabs>
+      </View>
+    </View>
+  );
+}
+
+function titleFor(name: string) {
+  const t: Record<string, string> = { services: "Services", staff: "Staff", profile: "Business Profile", portfolio: "Portfolio", "ai-receptionist": "AI Receptionist", "ai-marketing": "AI Marketing", inspiration: "Inspiration",
+    analytics: "Analytics", billing: "Subscription & Billing", settings: "Settings", help: "Help & Support", rules: "Booking rules", schedules: "Staff schedules", blocked: "Blocked dates", "time-off": "Time off" };
+  return t[name] ?? name;
+}
+
+export default function WorkspaceLayout() {
+  const { id } = useLocalSearchParamsSafe();
+  return <SafeAreaView style={{ flex: 1, backgroundColor: c.paper }} edges={[]}><WorkspaceProvider businessId={id}><Shell /></WorkspaceProvider></SafeAreaView>;
+}
+import { useLocalSearchParams } from "expo-router";
+function useLocalSearchParamsSafe() { const { id } = useLocalSearchParams<{ id: string }>(); return { id: String(id) }; }

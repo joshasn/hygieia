@@ -2,7 +2,7 @@ import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, Switch, Text, TextInput, View } from "react-native";
 import { Chips, Label } from "../../src/components/forms";
-import { Button, Display, Eyebrow, Notice } from "../../src/components/ui";
+import { Button, Display, Eyebrow, Notice } from "../../src/components/biz";
 import { formatManilaDateTime, formatPHP } from "../../src/config/locale";
 import { fetchRemovalPreview, parsePlanFailure, removeStaffMember, resolveStaffAppointments, type PlanItem, type RemovalItem } from "../../src/lib/data";
 import { useAsync } from "../../src/lib/hooks";

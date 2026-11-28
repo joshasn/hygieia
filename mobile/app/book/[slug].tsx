@@ -41,6 +41,7 @@ export default function Book() {
   const [error, setError] = useState<string>();
   const [alts, setAlts] = useState<Slot[]>([]);
   const keyRef = useRef(newKey());
+  const [hint, setHint] = useState<string>();
 
   useEffect(() => { if (!authLoading && !session) router.replace("/login"); }, [authLoading, session, router]);
 
@@ -53,6 +54,26 @@ export default function Book() {
     setSlots(undefined); setSlot(undefined); setAlts([]); setError(undefined);
     fetchAvailableSlots(b.id, service.id, date, staffId).then(setSlots);
   }, [b, service, date, staffId]);
+  // Jump to the first day that actually has times (e.g. skip a closed Sunday or a day off)
+  useEffect(() => {
+    if (!b || !service) return;
+    let cancelled = false;
+    setHint(undefined);
+    (async () => {
+      for (let i = 0; i < 21; i++) {
+        const d = manilaDate(i);
+        const found = await fetchAvailableSlots(b.id, service.id, d, staffId);
+        if (cancelled) return;
+        if (found.length > 0) {
+          if (i > 0) setHint(`Nothing is available ${i === 1 ? "today" : "in the next " + i + " days"} — the next available day is ${formatManilaDay(d)}.`);
+          setDate(d);
+          return;
+        }
+      }
+      setHint("No availability in the next 3 weeks for this selection. Try another professional, or check back later.");
+    })();
+    return () => { cancelled = true; };
+  }, [b, service, staffId]);
   useEffect(() => { keyRef.current = newKey(); }, [service?.id, staffId, slot?.slot_start]);   // a new choice is a new booking attempt
 
   // collapse (time) → one chip per start time when "any professional"
@@ -130,6 +151,7 @@ export default function Book() {
           {Array.from({ length: Math.min(settings.data?.max_advance_days ?? 30, 30) + 1 }, (_, i) => manilaDate(i)).map((d) => chip(formatManilaDay(d), date === d, () => setDate(d), d))}
         </ScrollView>
         {h(`${eligible.length > 0 ? "4" : "3"} · TIME`)}
+        {hint && <Notice>{hint}</Notice>}
         {!slots ? <ActivityIndicator /> : times.length === 0 ? <Notice>No times available on this day. Try another date.</Notice> :
           <View style={{ flexDirection: "row", flexWrap: "wrap" }}>{times.map((t) => chip(hm(t.slot_start), slot?.slot_start === t.slot_start, () => setSlot(t), t.slot_start))}</View>}
       </>}

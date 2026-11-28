@@ -3,9 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button, Display, Eyebrow, Notice } from "../../src/components/ui";
-import { formatManilaDateTime, formatPHP } from "../../src/config/locale";
-import { acceptInvitation, fetchMyBookings, fetchMyInvitations, fetchMyWorkspaces, type Booking, type MyInvitation, type WorkspaceInfo } from "../../src/lib/data";
-import { STATUS_LABEL } from "../booking/[id]";
+import { acceptInvitation, fetchFavoriteBusinesses, fetchMyInvitations, fetchMyWorkspaces, type MyInvitation, type WorkspaceInfo } from "../../src/lib/data";
 import { STATUS_COPY, fetchMyApplications, fetchNotifications, startApplication, type Application } from "../../src/lib/applications";
 import { useAuth } from "../../src/lib/auth";
 import { supabase } from "../../src/lib/supabase";
@@ -16,13 +14,13 @@ export default function Account() {
   const router = useRouter();
   const { session, loading } = useAuth();
   const [spaces, setSpaces] = useState<WorkspaceInfo[]>([]);
-  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [favorites, setFavorites] = useState<Awaited<ReturnType<typeof fetchFavoriteBusinesses>>>([]);
   const [invites, setInvites] = useState<MyInvitation[]>([]);
   const [apps, setApps] = useState<Application[]>([]);
   const [unread, setUnread] = useState(0);
 
-  const load = () => { if (!session) return; fetchMyWorkspaces().then(setSpaces); fetchMyInvitations().then(setInvites); fetchMyBookings(session.user.id).then(setBookings); fetchMyApplications(session.user.id).then(setApps); fetchNotifications(session.user.id).then((n) => setUnread(n.filter((x) => !x.read_at).length)); };
-  useEffect(() => { if (!session) { setSpaces([]); setBookings([]); setApps([]); setInvites([]); setUnread(0); } }, [session]);
+  const load = () => { if (!session) return; fetchMyWorkspaces().then(setSpaces); fetchMyInvitations().then(setInvites); fetchFavoriteBusinesses(session.user.id).then(setFavorites); fetchMyApplications(session.user.id).then(setApps); fetchNotifications(session.user.id).then((n) => setUnread(n.filter((x) => !x.read_at).length)); };
+  useEffect(() => { if (!session) { setSpaces([]); setFavorites([]); setApps([]); setInvites([]); setUnread(0); } }, [session]);
   // Refresh every time the tab is shown, so a draft started on another screen appears immediately.
   useFocusEffect(useCallback(() => { if (session) load(); }, [session])); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -46,13 +44,21 @@ export default function Account() {
             <Display size={32}>{session.user.user_metadata?.full_name || "Your account"}</Display>
             <Text style={{ color: c.stone, marginTop: 6 }}>{session.user.email}</Text>
 
-            <Text style={{ marginTop: 28, marginBottom: 8, fontSize: 11, letterSpacing: 2, color: c.stone }}>MY BOOKINGS</Text>
-            {bookings.length === 0 ? <Notice>No bookings yet. Find a professional in Discover and book instantly.</Notice> : bookings.map((b) => (
-              <Pressable key={b.id} onPress={() => router.push({ pathname: "/booking/[id]", params: { id: b.id } })} style={{ borderWidth: 1, borderColor: c.line, backgroundColor: c.paper, padding: 14, marginBottom: 10 }}>
-                <Text>{b.service?.name ?? "Service"} · {b.business?.name ?? "Business"}</Text>
-                <Text style={{ color: c.stone, fontSize: 13, marginTop: 2 }}>{formatManilaDateTime(b.starts_at)}{b.price_minor ? ` · ${formatPHP(b.price_minor)}` : ""}</Text>
-                <Text style={{ fontSize: 12, marginTop: 4, color: b.status === "confirmed" ? c.sage : b.status === "pending_payment" ? c.clay : c.stone }}>{STATUS_LABEL[b.status]} · {b.reference}</Text>
-              </Pressable>))}
+            <Text style={{ marginTop: 28, marginBottom: 8, fontSize: 11, letterSpacing: 2, color: c.stone }}>FAVORITES</Text>
+            {favorites.length === 0 ? <Notice>Businesses you save will appear here.</Notice> : favorites.map((f) => (
+              <Pressable key={f.id} onPress={() => router.push({ pathname: "/b/[slug]", params: { slug: f.slug } })} style={{ borderWidth: 1, borderColor: c.line, backgroundColor: c.paper, padding: 14, marginBottom: 8, flexDirection: "row", justifyContent: "space-between" }}>
+                <Text>{f.name}</Text><Text style={{ color: c.stone }}>{f.city_municipality ?? ""} ›</Text></Pressable>))}
+
+            <Text style={{ marginTop: 28, marginBottom: 8, fontSize: 11, letterSpacing: 2, color: c.stone }}>PROFILE & SETTINGS</Text>
+            {([
+              ["Personal information", session.user.email ?? "", () => Alert.alert("Personal information", `Name: ${session.user.user_metadata?.full_name || "—"}\nEmail: ${session.user.email}\n\nEditing your profile details is coming soon.`)],
+              ["Saved payment methods", "Available once online payments launch", () => Alert.alert("Saved payment methods", "Cards, GCash and Maya will be saved here after online payments are available. Nothing is stored yet.")],
+              ["Notification settings", unread > 0 ? `${unread} unread` : "View your notifications", () => router.push("/notifications")],
+              ["Security & privacy", "Change your password", () => router.push("/forgot-password")],
+              ["Help & support", "Get help with HYGIEIA", () => Alert.alert("Help & support", "A support contact will be published here when HYGIEIA launches.")],
+            ] as [string, string, () => void][]).map(([t, sub, fn]) => (
+              <Pressable key={t} onPress={fn} style={{ padding: 14, borderWidth: 1, borderColor: c.line, backgroundColor: c.paper, marginBottom: 8, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                <View style={{ flex: 1 }}><Text>{t}</Text><Text style={{ fontSize: 12, color: c.stone }} numberOfLines={1}>{sub}</Text></View><Text style={{ color: c.stone }}>›</Text></Pressable>))}
 
             <Text style={{ marginTop: 28, marginBottom: 8, fontSize: 11, letterSpacing: 2, color: c.stone }}>BUSINESS ACCOUNT</Text>
             {(() => {
@@ -111,7 +117,7 @@ export default function Account() {
             })()}
 
             <View style={{ height: 28 }} />
-            <Button title="Sign out" variant="secondary" onPress={() => supabase.auth.signOut()} />
+            <Button title="Log out" variant="secondary" onPress={() => supabase.auth.signOut()} />
           </>
         )}
       </ScrollView>
