@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Image, ScrollView, Text, View } from "react-native";
 import { Button, Display, Eyebrow, Notice, Photo } from "../../src/components/ui";
 import { LOCALE, formatHM, formatPHP } from "../../src/config/locale";
-import { fetchBusiness, fetchFavoriteIds, setFavorite } from "../../src/lib/data";
+import { fetchBookingSettings, fetchBusiness, fetchFavoriteIds, setFavorite } from "../../src/lib/data";
 import { useAuth } from "../../src/lib/auth";
 import { useAsync } from "../../src/lib/hooks";
 import { c } from "../../src/theme";
@@ -15,6 +15,7 @@ export default function BusinessProfile() {
   const router = useRouter();
   const { session } = useAuth();
   const { data, loading } = useAsync(() => fetchBusiness(String(slug)), [slug]);
+  const settings = useAsync(() => (data?.business && !data.business.sample ? fetchBookingSettings(data.business.id) : Promise.resolve(null)), [data?.business?.id]);
   const [fav, setFav] = useState(false);
   const b = data?.business;
 
@@ -78,9 +79,20 @@ export default function BusinessProfile() {
 
         <View style={{ height: 28 }} />
         {minPrice > 0 && <Text style={{ fontSize: 13, color: c.stone, marginBottom: 10 }}>From {formatPHP(minPrice)} · times in {LOCALE.timezone}</Text>}
-        <Button title={b.sample ? "Sample listing — booking unavailable" : "Request a booking"} disabled={b.sample || b.services.length === 0}
-          onPress={() => router.push({ pathname: "/book/[slug]", params: { slug: b.slug } })} />
-        <Text style={{ fontSize: 12, color: c.stone, marginTop: 8 }}>Your request is sent to the business. It is only confirmed once they accept it.</Text>
+        {(() => {
+          const st = settings.data;
+          const why = b.sample ? "This is a fictional sample listing, so it can't be booked."
+            : b.services.length === 0 ? "This business hasn't made any services available to book yet."
+            : st?.bookings_paused ? "This business has paused online bookings for now."
+            : st && !st.instant_booking_enabled ? "This business isn't taking online bookings right now."
+            : null;
+          return (
+            <>
+              <Button title={why ? "Booking unavailable" : "Book now"} disabled={!!why} onPress={() => router.push({ pathname: "/book/[slug]", params: { slug: b.slug } })} />
+              <Text style={{ fontSize: 12, color: why ? c.stone : c.stone, marginTop: 8 }}>{why ?? "Pick a service and a time. Your appointment is confirmed instantly — no waiting for approval."}</Text>
+            </>
+          );
+        })()}
       </View>
     </ScrollView>
   );
