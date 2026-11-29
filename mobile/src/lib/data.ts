@@ -219,6 +219,17 @@ export async function fetchBusinessServices(businessId: string): Promise<(Servic
 }
 export const addService = (businessId: string, s: { name: string; price_minor: number; duration_minutes: number }) =>
   supabase.from("services").insert({ business_id: businessId, ...s });
+/** Removes a service. If any booking ever used it, it is switched off instead so booking history keeps its name. */
+export async function removeService(id: string): Promise<{ error: string | null; archived: boolean }> {
+  const used = await supabase.from("appointments").select("id", { count: "exact", head: true }).eq("service_id", id);
+  if (used.error) return { error: used.error.message, archived: false };
+  if ((used.count ?? 0) > 0) {
+    const r = await supabase.from("services").update({ is_active: false }).eq("id", id);
+    return { error: r.error?.message ?? null, archived: true };
+  }
+  const r = await supabase.from("services").delete().eq("id", id);
+  return { error: r.error?.message ?? null, archived: false };
+}
 export const toggleService = (id: string, is_active: boolean) => supabase.from("services").update({ is_active }).eq("id", id);
 
 export async function fetchBusinessInfo(businessId: string) {
@@ -331,6 +342,11 @@ export const PERMISSION_LABELS: Record<string, string> = {
 export async function fetchUnlinkedProfessionals(businessId: string) {
   const { data } = await supabase.from("staff_members").select("id, display_name, is_active").eq("business_id", businessId).is("user_id", null).is("removed_at", null).order("display_name");
   return (data ?? []) as { id: string; display_name: string; is_active: boolean }[];
+}
+/** Professionals who were removed (history is kept, so they stay on past bookings). */
+export async function fetchFormerProfessionals(businessId: string) {
+  const { data } = await supabase.from("staff_members").select("id, display_name, removed_at").eq("business_id", businessId).not("removed_at", "is", null).order("removed_at", { ascending: false });
+  return (data ?? []) as { id: string; display_name: string; removed_at: string }[];
 }
 /** Removes a professional but keeps all history. Upcoming bookings must be handed to a colleague (reassignTo). */
 export const removeProfessional = (staffId: string, reassignTo?: string | null) => supabase.rpc("remove_professional", { p_staff: staffId, p_reassign_to: reassignTo ?? null });

@@ -1,9 +1,10 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, ScrollView, Switch, Text, TextInput, View } from "react-native";
+import { Trash2 } from "lucide-react-native";
+import { ActivityIndicator, Alert, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
 import { Button, Card, Display, Eyebrow, Input, Notice, Page, PageTitle, SectionLabel } from "../../src/components/biz";
 import { formatHM, formatPHP } from "../../src/config/locale";
-import { addService, fetchBusinessInfo, fetchBusinessServices, fetchHours, saveHours, toggleService, updateBusinessInfo, type Hours } from "../../src/lib/data";
+import { addService, fetchBusinessInfo, fetchBusinessServices, fetchHours, removeService, saveHours, toggleService, updateBusinessInfo, type Hours } from "../../src/lib/data";
 import { useAsync } from "../../src/lib/hooks";
 import { c } from "../../src/theme";
 
@@ -48,6 +49,15 @@ export default function Workspace({ only }: { only?: Part[] } = {}) {
     const { error } = await saveHours(String(id), hours.map((h) => h.is_closed ? { ...h, opens: null, closes: null } : h));
     error ? say("error", "Couldn't save hours.") : (say("info", "Opening hours saved."), hoursQ.reload());
   }
+  function confirmRemove(sid: string, name: string) {
+    Alert.alert(`Remove "${name}"?`, "Customers will no longer be able to book it. If it has booking history it is switched off instead, so past bookings keep their details.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Remove", style: "destructive", onPress: async () => {
+        const r = await removeService(sid);
+        if (r.error) Alert.alert("Couldn't remove", r.error.replace(/^.*?:\s*/, ""));
+        else { if (r.archived) Alert.alert("Service switched off", "It has past bookings, so it was turned off rather than deleted."); services.reload(); }
+      } }]);
+  }
   async function newService() {
     const price = Math.round(parseFloat(svc.price) * 100), mins = parseInt(svc.minutes, 10);
     if (!svc.name.trim() || !(price >= 0) || !(mins > 0)) return say("error", "Enter a name, a price in ₱ and a duration in minutes.");
@@ -79,6 +89,7 @@ export default function Workspace({ only }: { only?: Part[] } = {}) {
           <View key={s.id} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: 1, borderColor: c.line }}>
             <View style={{ flex: 1 }}><Text>{s.name}</Text><Text style={{ fontSize: 12, color: c.stone }}>{formatPHP(s.price_minor)} · {s.duration_minutes} min</Text></View>
             <Switch value={s.is_active} onValueChange={async (v) => { await toggleService(s.id, v); services.reload(); }} />
+            <Pressable onPress={() => confirmRemove(s.id, s.name)} accessibilityRole="button" accessibilityLabel={`Remove ${s.name}`} hitSlop={8} style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center", marginLeft: 4 }}><Trash2 size={18} color={c.danger} strokeWidth={1.75} /></Pressable>
           </View>))}
         <View style={{ height: 14 }} />
         <Input label="New service name" value={svc.name} onChangeText={(v) => setSvc({ ...svc, name: v })} autoCapitalize="sentences" />

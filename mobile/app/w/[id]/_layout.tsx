@@ -1,9 +1,10 @@
 import { Tabs, usePathname, useRouter } from "expo-router";
-import { ArrowLeftRight, Bell, CalendarCheck, CalendarDays, ChevronLeft, Ellipsis, LayoutDashboard, UserRound, Users, type LucideIcon } from "lucide-react-native";
+import { ArrowLeftRight, Bell, CalendarCheck, CalendarDays, ChevronLeft, ChevronsUpDown, Ellipsis, LayoutDashboard, UserRound, Users, type LucideIcon } from "lucide-react-native";
 import { useState } from "react";
 import { ColorValue, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { Avatar, Badge, Icon, radius, sp } from "../../../src/components/biz";
+import { Badge, Icon, radius, sp } from "../../../src/components/biz";
+import { WorkspaceSelector } from "../../../src/components/WorkspaceSelector";
 import { buildNav } from "../../../src/components/workspace-nav";
 import { fetchNotifications } from "../../../src/lib/applications";
 import { useAuth } from "../../../src/lib/auth";
@@ -14,6 +15,9 @@ import { c } from "../../../src/theme";
 const WIDE = 820;
 const TAB_SEGMENTS = ["", "calendar", "bookings", "customers", "more"];
 const HIDDEN = ["services", "staff", "profile", "portfolio", "ai-receptionist", "ai-marketing", "inspiration", "analytics", "billing", "settings", "help", "rules", "schedules", "blocked", "time-off"];
+
+/** Reachable by navigation but not shown in the tab bar. (`href: null` would mark the tab hidden, and hidden tabs redirect.) */
+const OFF_BAR = { tabBarButton: () => null, tabBarItemStyle: { display: "none" as const } };
 
 function useCurrentSegment(id: string) {
   const p = usePathname();
@@ -37,17 +41,14 @@ function Sidebar() {
     <View style={{ width: 264, backgroundColor: c.paper, borderRightWidth: 1, borderRightColor: c.line }}>
       <ScrollView contentContainerStyle={{ padding: sp.lg }}>
         <Text style={{ fontSize: 13, fontWeight: "700", letterSpacing: 3, color: c.ink, marginBottom: sp.lg }}>HYGIEIA</Text>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: sp.md, paddingBottom: sp.lg, borderBottomWidth: 1, borderBottomColor: c.line }}>
-          <Avatar name={ws.name} size={40} />
-          <View style={{ flex: 1 }}><Text numberOfLines={1} style={{ fontSize: 14, fontWeight: "600", color: c.ink }}>{ws.name}</Text><View style={{ flexDirection: "row", gap: 6, marginTop: 4 }}><Badge label="Business mode" tone="info" /></View></View>
-        </View>
+        <View style={{ paddingBottom: sp.lg, borderBottomWidth: 1, borderBottomColor: c.line }}><WorkspaceSelector label={ws.name} caption={`${ws.role === "owner" ? "Owner" : ws.role === "manager" ? "Manager" : "Staff"} · Business mode`} active={ws.business_id} /></View>
         {nav.map((sec) => (
           <View key={sec.title} style={{ marginTop: sp.lg }}>
             <Text style={{ fontSize: 11, fontWeight: "600", letterSpacing: 0.8, color: c.stone, marginBottom: 6, paddingHorizontal: sp.sm }}>{sec.title.toUpperCase()}</Text>
             {sec.items.map((it) => {
               const active = it.segment === seg;
               return (
-                <Pressable key={it.key} onPress={() => router.push(it.segment ? `/w/${ws.business_id}/${it.segment}` : `/w/${ws.business_id}`)} accessibilityRole="button" accessibilityState={{ selected: active }}
+                <Pressable key={it.key} onPress={() => router.navigate((it.segment ? `/w/${ws.business_id}/${it.segment}` : `/w/${ws.business_id}`) as never)} accessibilityRole="button" accessibilityState={{ selected: active }}
                   style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: sp.md, minHeight: 40, paddingHorizontal: sp.sm, borderRadius: radius, backgroundColor: active ? c.sand : pressed ? c.ivory : "transparent" })}>
                   <Icon as={it.icon} size={17} color={active ? c.ink : c.stone} />
                   <Text style={{ flex: 1, fontSize: 14, color: active ? c.ink : c.stone, fontWeight: active ? "600" : "400" }}>{it.label}</Text>
@@ -81,10 +82,13 @@ function TopBar({ title }: { title: string }) {
       <View style={{ minHeight: 52, flexDirection: "row", alignItems: "center", paddingHorizontal: sp.lg, gap: sp.md }}>
         {sub ? (
           <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace(`/w/${ws.business_id}/more`))} accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}><Icon as={ChevronLeft} size={22} /></Pressable>
-        ) : !wide ? <Avatar name={ws.name} size={30} /> : null}
+        ) : null}
         <View style={{ flex: 1 }}>
           <Text numberOfLines={1} style={{ fontSize: 16, fontWeight: "600", color: c.ink }}>{title}</Text>
-          {!wide && !sub ? <Text numberOfLines={1} style={{ fontSize: 11, color: c.stone }}>{ws.name}</Text> : null}
+          {!wide && !sub ? (
+            <Pressable onPress={() => router.push({ pathname: "/workspaces", params: { active: ws.business_id } })} accessibilityRole="button" accessibilityLabel={`${ws.name}. Switch workspace`} hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 20 }}>
+              <Text numberOfLines={1} style={{ fontSize: 12, color: c.stone, flexShrink: 1 }}>{ws.name}</Text><Icon as={ChevronsUpDown} size={13} color={c.stone} />
+            </Pressable>) : null}
         </View>
         {!wide && <RoleBadge />}
         <Pressable onPress={() => router.push("/notifications")} accessibilityRole="button" accessibilityLabel="Notifications" hitSlop={8} style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
@@ -97,15 +101,16 @@ function TopBar({ title }: { title: string }) {
   );
 }
 
-const tabIcon = (I: LucideIcon) => ({ color }: { color: ColorValue }) => <I size={21} color={color as string} strokeWidth={1.75} />;
+const tabIcon = (I: LucideIcon) => ({ color }: { color: ColorValue }) => <I size={24} color={color as string} strokeWidth={1.75} />;
 
 function Shell() {
   const { ws, isStaffMode, can } = useWorkspace();
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const wide = width >= WIDE;
   const mgr = !isStaffMode;
   const label = (m: string, s: string) => (mgr ? m : s);
-  const hidden = HIDDEN.map((name) => <Tabs.Screen key={name} name={name} options={{ href: null, title: titleFor(name) }} />);
+  const hidden = HIDDEN.map((name) => <Tabs.Screen key={name} name={name} options={{ ...OFF_BAR, title: titleFor(name) }} />);
   return (
     <View style={{ flex: 1, flexDirection: "row", backgroundColor: c.ivory }}>
       {wide && <Sidebar />}
@@ -115,13 +120,14 @@ function Shell() {
           screenOptions={{
             header: ({ options }) => <TopBar title={String(options.title ?? ws.name)} />,
             tabBarActiveTintColor: c.ink, tabBarInactiveTintColor: c.stone,
-            tabBarStyle: { backgroundColor: c.paper, borderTopColor: c.line, borderTopWidth: 1, height: 62, paddingTop: 6, paddingBottom: 8 },
-            tabBarLabelStyle: { fontSize: 11, fontWeight: "500" },
+            tabBarStyle: { backgroundColor: c.paper, borderTopColor: c.line, borderTopWidth: 1, height: 58 + Math.max(insets.bottom, 6), paddingTop: 6, paddingBottom: Math.max(insets.bottom, 6) },
+            tabBarItemStyle: { paddingVertical: 2 },
+            tabBarLabelStyle: { fontSize: 11, fontWeight: "500", marginTop: 2 }, tabBarAllowFontScaling: false, tabBarHideOnKeyboard: true,
           }}>
           <Tabs.Screen name="index" options={{ title: label("Overview", "My Dashboard"), tabBarLabel: label("Overview", "Dashboard"), tabBarIcon: tabIcon(LayoutDashboard) }} />
           <Tabs.Screen name="calendar" options={{ title: label("Calendar", "My Schedule"), tabBarLabel: label("Calendar", "Schedule"), tabBarIcon: tabIcon(CalendarDays) }} />
           <Tabs.Screen name="bookings" options={{ title: label("Bookings", "My Appointments"), tabBarLabel: label("Bookings", "Appointments"), tabBarIcon: tabIcon(CalendarCheck) }} />
-          <Tabs.Screen name="customers" options={{ title: "Customers", tabBarIcon: tabIcon(Users), href: mgr && can("view_all_appointments") ? undefined : null }} />
+          <Tabs.Screen name="customers" options={{ title: "Customers", tabBarIcon: tabIcon(Users), ...(mgr && can("view_all_appointments") ? {} : OFF_BAR) }} />
           <Tabs.Screen name="more" options={{ title: label("More", "My Profile"), tabBarLabel: label("More", "Profile"), tabBarIcon: tabIcon(mgr ? Ellipsis : UserRound) }} />
           {hidden}
         </Tabs>

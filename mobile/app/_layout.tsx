@@ -25,6 +25,7 @@ export default function RootLayout() {
         <Stack.Screen name="workspace/staff/[id]" options={{ title: "Staff" }} />
         <Stack.Screen name="workspace/blocked/[id]" options={{ title: "Blocked dates" }} />
         <Stack.Screen name="workspace/[id]" options={{ title: "Workspace" }} />
+        <Stack.Screen name="workspaces" options={{ headerShown: false, presentation: "modal" }} />
         <Stack.Screen name="login" options={{ title: "Sign in", presentation: "modal" }} />
         <Stack.Screen name="forgot-password" options={{ title: "Reset password", presentation: "modal" }} />
         <Stack.Screen name="register" options={{ title: "Create account", presentation: "modal" }} />

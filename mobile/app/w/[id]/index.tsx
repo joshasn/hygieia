@@ -20,7 +20,7 @@ export default function Overview() {
   const { ws, isStaffMode, can } = useWorkspace();
   const router = useRouter();
   const bid = ws.business_id;
-  const go = (seg: string) => router.push(`/w/${bid}/${seg}`);
+  const go = (seg: string) => router.navigate(`/w/${bid}/${seg}` as never);
   const [open, setOpen] = useState<BizAppointment | null>(null);
 
   const todayFrom = manilaToISO(manilaDate(0), "00:00");

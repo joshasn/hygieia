@@ -41,6 +41,7 @@ export default function Book() {
   const [error, setError] = useState<string>();
   const [alts, setAlts] = useState<Slot[]>([]);
   const keyRef = useRef(newKey());
+  const picked = useRef(false);            // once the customer picks a day themselves, never auto-jump over it
   const [hint, setHint] = useState<string>();
 
   useEffect(() => { if (!authLoading && !session) router.replace("/login"); }, [authLoading, session, router]);
@@ -58,14 +59,15 @@ export default function Book() {
   useEffect(() => {
     if (!b || !service) return;
     let cancelled = false;
+    if (picked.current) return;
     setHint(undefined);
     (async () => {
       for (let i = 0; i < 21; i++) {
         const d = manilaDate(i);
         const found = await fetchAvailableSlots(b.id, service.id, d, staffId);
-        if (cancelled) return;
+        if (cancelled || picked.current) return;
         if (found.length > 0) {
-          if (i > 0) setHint(`Nothing is available ${i === 1 ? "today" : "in the next " + i + " days"} — the next available day is ${formatManilaDay(d)}.`);
+          if (i > 0) setHint(`${i === 1 ? "Today has no openings" : `The next ${i} days have no openings`}. Showing the first available day: ${formatManilaDay(d)}.`);
           setDate(d);
           return;
         }
@@ -148,7 +150,7 @@ export default function Book() {
       {service && <>
         {h(`${eligible.length > 0 ? "3" : "2"} · DATE (PHILIPPINE TIME)`)}
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          {Array.from({ length: Math.min(settings.data?.max_advance_days ?? 30, 30) + 1 }, (_, i) => manilaDate(i)).map((d) => chip(formatManilaDay(d), date === d, () => setDate(d), d))}
+          {Array.from({ length: Math.min(settings.data?.max_advance_days ?? 30, 30) + 1 }, (_, i) => manilaDate(i)).map((d) => chip(formatManilaDay(d), date === d, () => { picked.current = true; setHint(undefined); setDate(d); }, d))}
         </ScrollView>
         {h(`${eligible.length > 0 ? "4" : "3"} · TIME`)}
         {hint && <Notice>{hint}</Notice>}
@@ -177,7 +179,7 @@ export default function Book() {
       {error && <Notice kind="error">{error}</Notice>}
       {alts.length > 0 && <>
         <Text style={{ fontSize: 13, marginTop: 4, marginBottom: 8 }}>Nearest available times:</Text>
-        <View style={{ flexDirection: "row", flexWrap: "wrap" }}>{alts.map((a) => chip(`${formatManilaDay(manilaDateOf(a.slot_start))} ${hm(a.slot_start)}`, false, () => { setDate(manilaDateOf(a.slot_start)); setSlot(a); setError(undefined); setAlts([]); }, a.slot_start + (a.staff_id ?? "")))}</View>
+        <View style={{ flexDirection: "row", flexWrap: "wrap" }}>{alts.map((a) => chip(`${formatManilaDay(manilaDateOf(a.slot_start))} ${hm(a.slot_start)}`, false, () => { picked.current = true; setDate(manilaDateOf(a.slot_start)); setSlot(a); setError(undefined); setAlts([]); }, a.slot_start + (a.staff_id ?? "")))}</View>
       </>}
 
       <View style={{ height: 14 }} />

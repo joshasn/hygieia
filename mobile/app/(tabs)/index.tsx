@@ -1,6 +1,7 @@
 import { Link, useRouter } from "expo-router";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { WorkspaceSelector } from "../../src/components/WorkspaceSelector";
 import { BusinessCard } from "../../src/components/BusinessCard";
 import { Display, Eyebrow, Notice, Photo } from "../../src/components/ui";
 import { CATEGORIES, SITE } from "../../src/config/site";
@@ -14,7 +15,8 @@ export default function Home() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.ivory }} edges={["top"]}>
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
-        <Text style={{ fontFamily: serif, fontSize: 22, letterSpacing: 7, color: c.ink, textAlign: "center", paddingVertical: 16 }}>{SITE.name}</Text>
+        <Text style={{ fontFamily: serif, fontSize: 22, letterSpacing: 7, color: c.ink, textAlign: "center", paddingTop: 16, paddingBottom: 12 }}>{SITE.name}</Text>
+        <View style={{ paddingHorizontal: 20, paddingBottom: 14 }}><WorkspaceSelector label="Customer Mode" caption="Switch workspace" /></View>
         <View>
           <Photo seed={4} height={380} label="Hero photography — placeholder" />
           <View style={{ position: "absolute", left: 20, right: 20, bottom: 24 }}>

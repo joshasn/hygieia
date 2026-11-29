@@ -9,7 +9,7 @@ import { View } from "react-native";
 export default function SettingsScreen() {
   const { ws, can } = useWorkspace();
   const router = useRouter();
-  const go = (p: string) => router.push(`/w/${ws.business_id}/${p}` as never);
+  const go = (p: string) => router.navigate(`/w/${ws.business_id}/${p}` as never);
   const [title, setTitle] = useState(""); const [body, setBody] = useState(""); const [msg, setMsg] = useState<{ ok: boolean; text: string }>();
   const items = [
     can("manage_business_settings") && { icon: ClipboardList, title: "Booking rules & deposits", sub: "Notice, cancellation, reschedule, deposits", seg: "rules" },

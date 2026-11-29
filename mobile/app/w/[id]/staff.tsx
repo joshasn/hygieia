@@ -5,9 +5,9 @@ import { Alert, Switch, Text, View } from "react-native";
 import { Chips, Label } from "../../../src/components/forms";
 import { Avatar, Badge, Button, Card, EmptyState, Input, Loading, Notice, Page, PageTitle, SectionLabel, sp } from "../../../src/components/biz";
 import { RemoveProfessional } from "../../../src/components/RemoveProfessional";
-import { normalizePHMobile } from "../../../src/config/locale";
+import { formatManilaDateTime, normalizePHMobile } from "../../../src/config/locale";
 import {
-  PERMISSION_LABELS, fetchBusinessAppointments, fetchBusinessServices, fetchPendingInvitations, fetchStaffServiceIds, fetchTeam, fetchUnlinkedProfessionals,
+  PERMISSION_LABELS, fetchBusinessAppointments, fetchBusinessServices, fetchFormerProfessionals, fetchPendingInvitations, fetchStaffServiceIds, fetchTeam, fetchUnlinkedProfessionals,
   inviteStaff, removeMemberAccess, removeTeamMember, revokeInvitation, setMemberAccess, setStaffServices, type TeamMember,
 } from "../../../src/lib/data";
 import { fetchStaffExtras } from "../../../src/lib/directory";
@@ -92,6 +92,7 @@ export default function StaffScreen() {
   const invites = useAsync(() => fetchPendingInvitations(bid), [bid]);
   const services = useAsync(() => fetchBusinessServices(bid), [bid]);
   const unlinked = useAsync(() => fetchUnlinkedProfessionals(bid), [bid]);
+  const former = useAsync(() => fetchFormerProfessionals(bid), [bid]);
   const ids = (team.data ?? []).map((m) => m.staff_id).filter(Boolean) as string[];
   const extras = useAsync(() => fetchStaffExtras(ids), [ids.join(",")]);
   const appts = useAsync(() => fetchBusinessAppointments(bid, new Date().toISOString(), new Date(Date.now() + 365 * 86400000).toISOString()), [bid]);
@@ -156,6 +157,16 @@ export default function StaffScreen() {
           <Card key={i.id} style={{ marginBottom: sp.sm, flexDirection: "row", alignItems: "center", gap: sp.md }}>
             <View style={{ flex: 1 }}><Text style={{ fontSize: 14, color: c.ink }}>{i.invitee_name} <Text style={{ color: c.stone, textTransform: "capitalize" }}>({i.role})</Text></Text><Text style={{ fontSize: 12, color: c.stone }}>{i.email}</Text></View>
             <Button size="sm" variant="secondary" title="Revoke" onPress={async () => { await revokeInvitation(i.id); invites.reload(); }} />
+          </Card>))}
+      </View>}
+
+      {(former.data ?? []).length > 0 && <View style={{ marginTop: sp.lg }}>
+        <SectionLabel>Former team members</SectionLabel>
+        {(former.data ?? []).map((f) => (
+          <Card key={f.id} style={{ marginBottom: sp.sm, flexDirection: "row", alignItems: "center", gap: sp.md }}>
+            <Avatar name={f.display_name} size={36} />
+            <View style={{ flex: 1 }}><Text style={{ fontSize: 14, color: c.ink }}>{f.display_name}</Text><Text style={{ fontSize: 12, color: c.stone }}>Removed {formatManilaDateTime(f.removed_at).split(",").slice(0, 2).join(",")}. Past bookings are kept.</Text></View>
+            <Badge label="Removed" />
           </Card>))}
       </View>}
     </Page>

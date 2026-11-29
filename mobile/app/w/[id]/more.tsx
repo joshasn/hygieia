@@ -24,7 +24,7 @@ function ManagerMenu() {
       {sections.map((s) => (
         <View key={s.title} style={{ marginBottom: sp.lg }}>
           <SectionLabel>{s.title}</SectionLabel>
-          <Group>{s.items.map((i, idx) => <Row key={i.key} icon={i.icon} title={i.label} right={i.soon ? <Badge label="Soon" /> : undefined} last={idx === s.items.length - 1} onPress={() => router.push(`/w/${ws.business_id}/${i.segment}` as never)} />)}</Group>
+          <Group>{s.items.map((i, idx) => <Row key={i.key} icon={i.icon} title={i.label} right={i.soon ? <Badge label="Soon" /> : undefined} last={idx === s.items.length - 1} onPress={() => router.navigate(`/w/${ws.business_id}/${i.segment}` as never)} />)}</Group>
         </View>))}
       <Button title="Switch to Customer mode" icon={ArrowLeftRight} variant="secondary" onPress={() => router.replace("/account")} />
     </Page>
