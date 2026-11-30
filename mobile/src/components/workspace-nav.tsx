@@ -1,5 +1,5 @@
 import {
-  BriefcaseBusiness, CalendarCheck, CalendarDays, ChartNoAxesCombined, CircleHelp, CreditCard, Headset, Images, LayoutDashboard, Megaphone, Settings, UserRound, Users, type LucideIcon,
+  BriefcaseBusiness, CalendarCheck, CalendarDays, ChartNoAxesCombined, CircleHelp, CreditCard, Headset, Images, LayoutDashboard, MapPin, Megaphone, Settings, UserRound, Users, type LucideIcon,
 } from "lucide-react-native";
 import type { WorkspaceInfo } from "../lib/data";
 
@@ -32,6 +32,7 @@ export function buildNav(ws: WorkspaceInfo): NavSection[] {
       ...(can("manage_services") ? [{ key: "services", label: "Services", icon: BriefcaseBusiness, segment: "services" }] : []),
       { key: "staff", label: "Staff", icon: UserRound, segment: "staff" },
       ...(can("manage_business_settings") ? [{ key: "profile", label: "Business Profile", icon: BriefcaseBusiness, segment: "profile" }] : []),
+      ...(can("manage_business_settings") ? [{ key: "location", label: "Business Location", icon: MapPin, segment: "location" }] : []),
       ...(can("manage_portfolio") ? [{ key: "portfolio", label: "Portfolio", icon: Images, segment: "portfolio", soon: true }] : []),
     ] },
     { title: "Growth", items: [

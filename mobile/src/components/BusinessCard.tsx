@@ -1,12 +1,13 @@
 import { Link } from "expo-router";
 import { Image, Pressable, Text, View } from "react-native";
+import { distanceLabel } from "../lib/location";
 import { CATEGORIES } from "../config/site";
 import { formatPHP } from "../config/locale";
 import type { Listing } from "../lib/data";
 import { c, serif } from "../theme";
 import { Photo } from "./ui";
 
-export function BusinessCard({ b, seed = 0 }: { b: Listing; seed?: number }) {
+export function BusinessCard({ b, seed = 0, distanceKm, openNow }: { b: Listing; seed?: number; distanceKm?: number | null; openNow?: boolean }) {
   const cat = CATEGORIES.find((x) => x.slug === b.categorySlugs[0])?.name;
   return (
     <Link href={{ pathname: "/b/[slug]", params: { slug: b.slug } }} asChild>
@@ -20,6 +21,7 @@ export function BusinessCard({ b, seed = 0 }: { b: Listing; seed?: number }) {
           {b.reviewCount > 0 && <Text style={{ fontSize: 13, color: c.ink }}>★ {b.rating.toFixed(1)} <Text style={{ color: c.stone }}>({b.reviewCount})</Text></Text>}
         </View>
         {b.minPriceMinor > 0 && <Text style={{ fontSize: 13, color: c.stone, marginTop: 4 }}>From {formatPHP(b.minPriceMinor)}</Text>}
+        {(distanceLabel(distanceKm) || openNow) ? <Text style={{ fontSize: 12, color: c.stone, marginTop: 2 }}>{[distanceLabel(distanceKm), openNow ? "Open now" : null].filter(Boolean).join(" · ")}</Text> : null}
         {b.sample && <Text style={{ fontSize: 10, letterSpacing: 1.6, color: c.stone, marginTop: 6 }}>SAMPLE LISTING</Text>}
       </Pressable>
     </Link>

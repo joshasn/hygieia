@@ -1,6 +1,8 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Image, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Image, Linking, Platform, ScrollView, Text, View } from "react-native";
+import MapView, { Marker } from "react-native-maps";
+import { fetchPublicLocation } from "../../src/lib/discovery";
 import { Button, Display, Eyebrow, Notice, Photo } from "../../src/components/ui";
 import { LOCALE, formatHM, formatPHP } from "../../src/config/locale";
 import { fetchBookingSettings, fetchBusiness, fetchFavoriteIds, setFavorite } from "../../src/lib/data";
@@ -16,6 +18,7 @@ export default function BusinessProfile() {
   const { session } = useAuth();
   const { data, loading } = useAsync(() => fetchBusiness(String(slug)), [slug]);
   const settings = useAsync(() => (data?.business && !data.business.sample ? fetchBookingSettings(data.business.id) : Promise.resolve(null)), [data?.business?.id]);
+  const where = useAsync(() => (slug ? fetchPublicLocation(String(slug)) : Promise.resolve(null)), [slug]);
   const [fav, setFav] = useState(false);
   const b = data?.business;
 
@@ -61,6 +64,20 @@ export default function BusinessProfile() {
               <Text style={{ fontSize: 15 }}>{formatPHP(s.price_minor)}</Text>
             </View>))}
         </View>
+
+        {!b.sample && where.data && (where.data.lat != null && where.data.lng != null ? <>
+          <View style={{ height: 32 }} /><Display size={26}>Location</Display>
+          <Text style={{ color: c.stone, marginTop: 8 }}>{where.data.visibility === "approximate" ? `Approximate area: ${where.data.label ?? ""}. The exact address is shared after you book.` : where.data.address || where.data.label}</Text>
+          <View style={{ height: 180, marginTop: 12, overflow: "hidden", borderWidth: 1, borderColor: c.line }}>
+            <MapView style={{ flex: 1 }} scrollEnabled={false} zoomEnabled={false} pitchEnabled={false} rotateEnabled={false} toolbarEnabled={false}
+              initialRegion={{ latitude: where.data.lat, longitude: where.data.lng, latitudeDelta: where.data.visibility === "approximate" ? 0.02 : 0.006, longitudeDelta: where.data.visibility === "approximate" ? 0.02 : 0.006 }}>
+              <Marker coordinate={{ latitude: where.data.lat, longitude: where.data.lng }} pinColor={c.ink} />
+            </MapView>
+          </View>
+          <View style={{ marginTop: 10 }}><Button title="Get directions" variant="secondary" onPress={() => { const q = `${where.data!.lat},${where.data!.lng}`; Linking.openURL(Platform.OS === "ios" ? `http://maps.apple.com/?ll=${q}&q=${encodeURIComponent(b.name)}` : `geo:${q}?q=${q}(${encodeURIComponent(b.name)})`); }} /></View>
+        </> : where.data.visibility === "after_booking" ? <>
+          <View style={{ height: 32 }} /><Display size={26}>Location</Display>
+          <Text style={{ color: c.stone, marginTop: 8 }}>{[b.barangay, b.city].filter(Boolean).join(", ")}. The exact address is shared after you book.</Text></> : null)}
 
         {b.hours.length > 0 && <>
           <View style={{ height: 32 }} /><Display size={26}>Opening hours</Display>

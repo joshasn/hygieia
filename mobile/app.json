@@ -16,6 +16,12 @@
         {
           "calendarPermission": "HYGIEIA adds your confirmed appointments to your calendar."
         }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "HYGIEIA uses your location to show beauty businesses near you. It is never shared with businesses."
+        }
       ]
     ],
     "experiments": {

@@ -143,10 +143,15 @@ export type BookingStatus = "pending_payment" | "confirmed" | "completed" | "can
 export type Booking = {
   id: string; reference: string; status: BookingStatus; starts_at: string; ends_at: string; payment_status: string; price_minor: number | null; deposit_minor: number; paid_minor: number;
   refund_due_minor: number; hold_expires_at: string | null; rescheduled_count: number; business_id: string; service_id: string | null; staff_id: string | null; notes: string | null;
-  business: { name: string; slug: string; logo_url: string | null; cover_image_url: string | null; phone: string | null; email: string | null; street_address: string | null; barangay: string | null; city_municipality: string | null; latitude: number | null; longitude: number | null } | null;
+  business: { name: string; slug: string; logo_url: string | null; cover_image_url: string | null; phone: string | null; email: string | null; barangay: string | null; city_municipality: string | null } | null;
   service: { name: string; duration_minutes: number } | null; staff: { display_name: string } | null;
 };
-const BOOKING_SELECT = "id, reference, status, starts_at, ends_at, payment_status, price_minor, deposit_minor, paid_minor, refund_due_minor, hold_expires_at, rescheduled_count, business_id, service_id, staff_id, notes, business:businesses(name, slug, logo_url, cover_image_url, phone, email, street_address, barangay, city_municipality, latitude, longitude), service:services(name, duration_minutes), staff:staff_members(display_name)";
+const BOOKING_SELECT = "id, reference, status, starts_at, ends_at, payment_status, price_minor, deposit_minor, paid_minor, refund_due_minor, hold_expires_at, rescheduled_count, business_id, service_id, staff_id, notes, business:businesses(name, slug, logo_url, cover_image_url, phone, email, barangay, city_municipality), service:services(name, duration_minutes), staff:staff_members(display_name)";
+/** Exact address of a business you've booked with (shared after booking, whatever the public map setting). */
+export async function fetchBookingLocation(appointmentId: string): Promise<{ latitude: number | null; longitude: number | null; address: string | null } | null> {
+  const { data } = await supabase.rpc("booking_location", { p_appointment: appointmentId });
+  return ((data as any[] | null)?.[0] as { latitude: number | null; longitude: number | null; address: string | null }) ?? null;
+}
 export async function fetchBooking(id: string): Promise<Booking | null> {
   const { data } = await supabase.from("appointments").select(BOOKING_SELECT).eq("id", id).maybeSingle();
   return (data as unknown as Booking) ?? null;

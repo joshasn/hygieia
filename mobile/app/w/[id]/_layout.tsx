@@ -14,7 +14,7 @@ import { c } from "../../../src/theme";
 
 const WIDE = 820;
 const TAB_SEGMENTS = ["", "calendar", "bookings", "customers", "more"];
-const HIDDEN = ["services", "staff", "profile", "portfolio", "ai-receptionist", "ai-marketing", "inspiration", "analytics", "billing", "settings", "help", "rules", "schedules", "blocked", "time-off"];
+const HIDDEN = ["services", "staff", "profile", "location", "portfolio", "ai-receptionist", "ai-marketing", "inspiration", "analytics", "billing", "settings", "help", "rules", "schedules", "blocked", "time-off"];
 
 /** Reachable by navigation but not shown in the tab bar. (`href: null` would mark the tab hidden, and hidden tabs redirect.) */
 const OFF_BAR = { tabBarButton: () => null, tabBarItemStyle: { display: "none" as const } };
@@ -137,7 +137,7 @@ function Shell() {
 }
 
 function titleFor(name: string) {
-  const t: Record<string, string> = { services: "Services", staff: "Staff", profile: "Business Profile", portfolio: "Portfolio", "ai-receptionist": "AI Receptionist", "ai-marketing": "AI Marketing", inspiration: "Inspiration",
+  const t: Record<string, string> = { services: "Services", staff: "Staff", profile: "Business Profile", location: "Business Location", portfolio: "Portfolio", "ai-receptionist": "AI Receptionist", "ai-marketing": "AI Marketing", inspiration: "Inspiration",
     analytics: "Analytics", billing: "Subscription & Billing", settings: "Settings", help: "Help & Support", rules: "Booking rules", schedules: "Staff schedules", blocked: "Blocked dates", "time-off": "Time off" };
   return t[name] ?? name;
 }

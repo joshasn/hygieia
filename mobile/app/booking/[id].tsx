@@ -5,7 +5,7 @@ import { ActivityIndicator, Alert, Linking, Platform, Pressable, ScrollView, Tex
 import { Button, Display, Eyebrow, Notice } from "../../src/components/ui";
 import { formatManilaDateTime, formatPHP } from "../../src/config/locale";
 import { BusinessAvatar, STATUS_LABEL as CARD_LABEL, paymentSummary } from "../../src/components/BookingCard";
-import { cancelBooking, fetchBooking, fetchBookingSettings, startCheckout, type BookingStatus } from "../../src/lib/data";
+import { cancelBooking, fetchBooking, fetchBookingLocation, fetchBookingSettings, startCheckout, type BookingStatus } from "../../src/lib/data";
 import { useAsync, useRealtime } from "../../src/lib/hooks";
 import { c } from "../../src/theme";
 
@@ -16,6 +16,7 @@ export default function BookingScreen() {
   const router = useRouter();
   const q = useAsync(() => fetchBooking(String(id)), [id]);
   const policy = useAsync(async () => { const bk = await fetchBooking(String(id)); return bk ? fetchBookingSettings(bk.business_id) : null; }, [id]);
+  const loc = useAsync(() => fetchBookingLocation(String(id)), [id]);
   const [now, setNow] = useState(Date.now());
   useRealtime("appointments", `id=eq.${id}`, q.reload, String(id));                 // flips to Confirmed the moment the verified payment lands
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
@@ -26,7 +27,7 @@ export default function BookingScreen() {
   const confirmed = b.status === "confirmed";
   const pending = b.status === "pending_payment";
   const left = b.hold_expires_at ? Math.max(0, Math.floor((new Date(b.hold_expires_at).getTime() - now) / 1000)) : 0;
-  const address = [b.business?.street_address, b.business?.barangay, b.business?.city_municipality].filter(Boolean).join(", ");
+  const address = loc.data?.address || [b.business?.barangay, b.business?.city_municipality].filter(Boolean).join(", ");
   const live = (confirmed || pending) && new Date(b.ends_at) > new Date();          // only upcoming bookings can be changed
   const canChange = confirmed && new Date(b.starts_at) > new Date();
   const total = b.price_minor ?? 0;
@@ -47,7 +48,7 @@ export default function BookingScreen() {
   }
   function directions() {
     const bz = b!.business;
-    const q = bz?.latitude && bz?.longitude ? `${bz.latitude},${bz.longitude}` : encodeURIComponent(`${bz?.name ?? ""} ${address}`);
+    const q = loc.data?.latitude && loc.data?.longitude ? `${loc.data.latitude},${loc.data.longitude}` : encodeURIComponent(`${bz?.name ?? ""} ${address}`);
     Linking.openURL(Platform.OS === "ios" ? `http://maps.apple.com/?q=${q}` : `https://www.google.com/maps/search/?api=1&query=${q}`);
   }
   async function payNow() {
