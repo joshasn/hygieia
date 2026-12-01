@@ -16,11 +16,11 @@ function nav(ws: Workspace): { title: string; items: Item[] }[] {
   if (ws.role === "staff") return [{ title: "My workspace", items: [{ label: "My Dashboard", seg: "" }, { label: "My Appointments", seg: "bookings" }, { label: "My Schedule", seg: "calendar" }, { label: "My Profile", seg: "profile", soon: true }] }];
   return [
     { title: "Workspace", items: [{ label: "Overview", seg: "" }, { label: "Calendar", seg: "calendar" }, { label: "Bookings", seg: "bookings" },
-      ...(can("view_all_appointments") ? [{ label: "Customers", seg: "customers", soon: true }] : [])] },
+      ...(can("view_all_appointments") ? [{ label: "Customers", seg: "customers" }] : [])] },
     { title: "Business management", items: [
-      ...(can("manage_services") ? [{ label: "Services", seg: "services", soon: true }] : []),
+      ...(can("manage_services") ? [{ label: "Services", seg: "services" }] : []),
       { label: "Staff Management", seg: "staff" },
-      ...(can("manage_business_settings") ? [{ label: "Business Profile", seg: "profile", soon: true }] : [])] },
+      ...(can("manage_business_settings") ? [{ label: "Business Profile", seg: "profile" }] : [])] },
     { title: "Growth", items: [
       ...(can("manage_portfolio") ? [{ label: "Inspiration", seg: "inspiration", soon: true }] : []),
       ...(ws.role === "owner" || can("manage_business_settings") ? [{ label: "AI Receptionist", seg: "ai-receptionist", soon: true }, { label: "AI Marketing", seg: "ai-marketing", soon: true }] : []),
