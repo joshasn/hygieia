@@ -24,10 +24,10 @@ function nav(ws: Workspace): { title: string; items: Item[] }[] {
     { title: "Growth", items: [
       ...(can("manage_portfolio") ? [{ label: "Inspiration", seg: "inspiration", soon: true }] : []),
       ...(ws.role === "owner" || can("manage_business_settings") ? [{ label: "AI Receptionist", seg: "ai-receptionist", soon: true }, { label: "AI Marketing", seg: "ai-marketing", soon: true }] : []),
-      ...(can("view_operational_analytics") || can("view_financials") ? [{ label: "Analytics", seg: "analytics", soon: true }] : [])] },
+      ...(can("view_operational_analytics") || can("view_financials") ? [{ label: "Analytics", seg: "analytics" }] : [])] },
     { title: "Account", items: [
-      ...(ws.role === "owner" ? [{ label: "Subscription & Billing", seg: "billing", soon: true }] : []),
-      ...(can("manage_business_settings") ? [{ label: "Settings", seg: "settings", soon: true }] : [])] },
+      ...(ws.role === "owner" ? [{ label: "Subscription & Billing", seg: "billing" }] : []),
+      ...(can("manage_business_settings") ? [{ label: "Settings", seg: "settings" }] : [])] },
   ].filter((s) => s.items.length);
 }
 

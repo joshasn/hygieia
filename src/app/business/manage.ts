@@ -65,3 +65,44 @@ export async function saveProfile(businessId: string, p: ProfileInput): Promise<
   if (error) return { error: msg(error.message) };
   return data ? done(businessId) : { error: NOT_ALLOWED };
 }
+
+export type RulesInput = {
+  instant_booking_enabled: boolean; bookings_paused: boolean; slot_interval_minutes: number; min_notice_minutes: number; max_advance_days: number;
+  default_buffer_before_minutes: number; default_buffer_after_minutes: number; deposit_type: "none" | "fixed" | "percentage" | "full"; depositInput: number; hold_minutes: number;
+  allow_customer_cancellation: boolean; cancellation_window_hours: number; early_cancel_refund: "full" | "none"; late_cancel_refund: "full" | "none";
+  allow_customer_reschedule: boolean; reschedule_window_hours: number;
+};
+const int = (n: number, lo: number, hi: number) => Number.isInteger(n) && n >= lo && n <= hi;
+/** Validated here for friendly errors; the table's check constraints and RLS (manage_business_settings) are the real guard. */
+export async function saveBookingRules(businessId: string, r: RulesInput): Promise<R> {
+  if (![10, 15, 20, 30, 60].includes(r.slot_interval_minutes)) return { error: "Choose a slot spacing." };
+  if (!int(r.min_notice_minutes, 0, 60 * 24 * 30) || !int(r.max_advance_days, 1, 730) || !int(r.default_buffer_before_minutes, 0, 240) || !int(r.default_buffer_after_minutes, 0, 240)
+    || !int(r.hold_minutes, 5, 60) || !int(r.cancellation_window_hours, 0, 720) || !int(r.reschedule_window_hours, 0, 720)) return { error: "One of the values is out of range." };
+  let dep = 0;
+  if (r.deposit_type === "fixed") { dep = Math.round(r.depositInput * 100); if (!(dep > 0)) return { error: "Enter a deposit amount in PHP." }; }
+  if (r.deposit_type === "percentage") { dep = r.depositInput; if (!int(dep, 1, 100)) return { error: "Deposit percentage must be 1–100." }; }
+  const { deposit_type, depositInput, ...rest } = r; void depositInput;
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("booking_settings").update({ ...rest, deposit_type, deposit_value: dep }).eq("business_id", businessId).select("business_id").maybeSingle();
+  if (error) return { error: msg(error.message.includes("check") ? "One of the values is out of range." : error.message) };
+  return data ? done(businessId) : { error: NOT_ALLOWED };
+}
+export async function addBlockedDate(businessId: string, startISO: string, endISO: string, reason: string, staffId: string | null): Promise<R> {
+  if (!(new Date(endISO) > new Date(startISO))) return { error: "The end must be after the start." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("blocked_dates").insert({ business_id: businessId, starts_at: startISO, ends_at: endISO, reason: reason.trim() || null, staff_id: staffId }).select("id").maybeSingle();
+  if (error) return { error: msg(error.message) };
+  return data ? done(businessId) : { error: NOT_ALLOWED };
+}
+export async function removeBlockedDate(businessId: string, id: string): Promise<R> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("blocked_dates").delete().eq("id", id).eq("business_id", businessId).select("id").maybeSingle();
+  if (error) return { error: msg(error.message) };
+  return data ? done(businessId) : { error: NOT_ALLOWED };
+}
+export async function postAnnouncement(businessId: string, title: string, body: string): Promise<R & { sent?: number }> {
+  if (!title.trim() || !body.trim()) return { error: "Enter a title and a message." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("post_announcement", { p_business: businessId, p_title: title.trim(), p_body: body.trim() });
+  return error ? { error: msg(error.message) } : { sent: Number(data ?? 0) };
+}
