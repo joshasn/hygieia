@@ -106,3 +106,13 @@ export async function postAnnouncement(businessId: string, title: string, body: 
   const { data, error } = await supabase.rpc("post_announcement", { p_business: businessId, p_title: title.trim(), p_body: body.trim() });
   return error ? { error: msg(error.message) } : { sent: Number(data ?? 0) };
 }
+
+/** A professional edits their OWN profile; the staff_profiles policy only allows the linked person (or a manager) to write it. */
+export async function saveStaffProfile(businessId: string, staffId: string, bio: string, specialties: string): Promise<R> {
+  if (bio.length > 1000) return { error: "The bio can be up to 1000 characters." };
+  const list = [...new Set(specialties.split(",").map((s) => s.trim()).filter(Boolean))].slice(0, 12);
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("staff_profiles").upsert({ staff_id: staffId, bio: bio.trim() || null, specialties: list }).select("staff_id").maybeSingle();
+  if (error) return { error: msg(error.message) };
+  return data ? done(businessId) : { error: NOT_ALLOWED };
+}

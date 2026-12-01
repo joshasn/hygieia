@@ -13,7 +13,7 @@ type Item = { label: string; seg: string; soon?: boolean };
 /** Same visibility rules as the mobile app. Presentation only: the database checks every read and write. */
 function nav(ws: Workspace): { title: string; items: Item[] }[] {
   const can = (p: string) => ws.permissions.includes(p);
-  if (ws.role === "staff") return [{ title: "My workspace", items: [{ label: "My Dashboard", seg: "" }, { label: "My Appointments", seg: "bookings" }, { label: "My Schedule", seg: "calendar" }, { label: "My Profile", seg: "profile", soon: true }] }];
+  if (ws.role === "staff") return [{ title: "My workspace", items: [{ label: "My Dashboard", seg: "" }, { label: "My Appointments", seg: "bookings" }, { label: "My Schedule", seg: "calendar" }, { label: "My Profile", seg: "profile" }] }];
   return [
     { title: "Workspace", items: [{ label: "Overview", seg: "" }, { label: "Calendar", seg: "calendar" }, { label: "Bookings", seg: "bookings" },
       ...(can("view_all_appointments") ? [{ label: "Customers", seg: "customers" }] : [])] },
@@ -22,7 +22,7 @@ function nav(ws: Workspace): { title: string; items: Item[] }[] {
       { label: "Staff Management", seg: "staff" },
       ...(can("manage_business_settings") ? [{ label: "Business Profile", seg: "profile" }] : [])] },
     { title: "Growth", items: [
-      ...(can("manage_portfolio") ? [{ label: "Inspiration", seg: "inspiration", soon: true }] : []),
+      ...(can("manage_portfolio") ? [{ label: "Inspiration", seg: "inspiration" }] : []),
       ...(ws.role === "owner" || can("manage_business_settings") ? [{ label: "AI Receptionist", seg: "ai-receptionist", soon: true }, { label: "AI Marketing", seg: "ai-marketing", soon: true }] : []),
       ...(can("view_operational_analytics") || can("view_financials") ? [{ label: "Analytics", seg: "analytics" }] : [])] },
     { title: "Account", items: [
