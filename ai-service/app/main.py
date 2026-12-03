@@ -3,7 +3,7 @@ import logging
 import threading
 from contextlib import asynccontextmanager
 from typing import Optional
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -50,6 +50,11 @@ async def _embedding_error(_, e: EmbeddingError):
     return JSONResponse({"error": str(e)}, status_code=e.status)
 
 
+# Routes are served at the root (local/standalone use) AND under /ai (when Vercel mounts this service at /ai/(.*); it does not
+# strip the prefix, so the service sees the original path). Registered at the bottom of this file.
+router = APIRouter()
+
+
 def provider() -> EmbeddingProvider:
     p = state.get("provider")
     if not p:
@@ -65,19 +70,19 @@ def _out(p: EmbeddingProvider, v: list[float]):
     return {"model": p.name, "pretrained": p.pretrained, "dim": p.dim, "embedding": v}
 
 
-@app.get("/health")
+@router.get("/health")
 def health():
     p = state.get("provider")
     return {"ok": p is not None}
 
 
-@app.post("/embed/text", dependencies=[Depends(internal_only), Depends(shed_load)])
+@router.post("/embed/text", dependencies=[Depends(internal_only), Depends(shed_load)])
 def embed_text(body: TextIn):
     p = provider()
     return _out(p, p.embed_text(body.text))
 
 
-@app.post("/embed/image", dependencies=[Depends(internal_only), Depends(shed_load)])
+@router.post("/embed/image", dependencies=[Depends(internal_only), Depends(shed_load)])
 def embed_image(file: UploadFile = File(...)):
     p = provider()
     data = file.file.read(config.MAX_IMAGE_BYTES + 1)  # never buffer more than the limit
@@ -93,14 +98,14 @@ class TextSearch(BaseModel):
     limit: int = 30
 
 
-@app.post("/search/text", dependencies=[Depends(text_user), Depends(shed_load)])
+@router.post("/search/text", dependencies=[Depends(text_user), Depends(shed_load)])
 def search_text(b: TextSearch):
     p = provider()
     rows = run_search(p, p.embed_text(b.text), business=b.business, staff=b.staff, category=b.category, service=b.service, limit=b.limit)
     return {"results": rows}
 
 
-@app.post("/search/image", dependencies=[Depends(image_user), Depends(shed_load)])
+@router.post("/search/image", dependencies=[Depends(image_user), Depends(shed_load)])
 def search_image(file: UploadFile = File(...), business: Optional[str] = Form(None), staff: Optional[str] = Form(None),
                        category: Optional[str] = Form(None), service: Optional[str] = Form(None), limit: int = Form(30)):
     """The customer's photo is embedded in memory and discarded; nothing is stored or logged."""
@@ -108,3 +113,7 @@ def search_image(file: UploadFile = File(...), business: Optional[str] = Form(No
     data = file.file.read(config.MAX_IMAGE_BYTES + 1)
     rows = run_search(p, p.embed_image(data), business=business, staff=staff, category=category, service=service, limit=limit)
     return {"results": rows}
+
+
+app.include_router(router)
+app.include_router(router, prefix="/ai")

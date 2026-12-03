@@ -1,0 +1,9 @@
+# Not part of any Vercel service
+mobile
+supabase
+docs
+ai-service/.venv
+ai-service/.cache
+ai-service/tests
+ai-service/.env
+**/__pycache__
