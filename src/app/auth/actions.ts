@@ -39,11 +39,13 @@ export async function register(_: FormState, fd: FormData): Promise<FormState> {
 
   const supabase = await createClient();
   const email = str(fd, "email");
-  const { error } = await supabase.auth.signUp({
+  const { data, error } = await supabase.auth.signUp({
     email, password,
     options: { data: { full_name: str(fd, "full_name"), phone }, emailRedirectTo: `${await origin()}/auth/callback?next=/account` },
   });
   if (error) return { error: error.message };
+  // With email confirmation turned off Supabase returns a session straight away.
+  if (data.session) redirect("/account");
   redirect(`/verify-email?email=${encodeURIComponent(email)}`);
 }
 
