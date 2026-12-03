@@ -20,7 +20,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "HYGIEIA uses your photos so you can add examples of your work to your business's inspiration gallery."
+          "photosPermission": "HYGIEIA uses your photos so you can add examples of your work to your gallery and save private reference photos.",
+          "cameraPermission": "HYGIEIA uses your camera so you can take a private reference photo of a look you want."
         }
       ],
       [

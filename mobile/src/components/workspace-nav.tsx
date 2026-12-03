@@ -19,6 +19,8 @@ export function buildNav(ws: WorkspaceInfo): NavSection[] {
       { key: "schedule", label: "My Schedule", icon: CalendarDays, segment: "calendar" },
       { key: "appointments", label: "My Appointments", icon: CalendarCheck, segment: "bookings" },
       { key: "profile", label: "My Profile", icon: UserRound, segment: "more" },
+      { key: "portfolio", label: "My Portfolio", icon: Images, segment: "portfolio" },
+      ...(can("manage_portfolio") ? [{ key: "inspiration", label: "Inspiration Gallery", icon: Images, segment: "inspiration" }] : []),
     ] }, { title: "Account", items: [{ key: "help", label: "Help & Support", icon: CircleHelp, segment: "help" }] }];
   }
   const sections: NavSection[] = [
@@ -38,7 +40,7 @@ export function buildNav(ws: WorkspaceInfo): NavSection[] {
       ...(owner || can("manage_business_settings") ? [
         { key: "ai-receptionist", label: "AI Receptionist", icon: Headset, segment: "ai-receptionist", soon: true },
         { key: "ai-marketing", label: "AI Marketing", icon: Megaphone, segment: "ai-marketing", soon: true }] : []),
-      ...(can("manage_portfolio") ? [{ key: "inspiration", label: "Inspiration Gallery", icon: Images, segment: "inspiration" }] : []),
+      ...(can("manage_portfolio") ? [{ key: "inspiration", label: "Inspiration Gallery", icon: Images, segment: "inspiration" }] : [{ key: "portfolio", label: "My Portfolio", icon: Images, segment: "portfolio" }]),
       ...(can("view_operational_analytics") || can("view_financials") ? [{ key: "analytics", label: "Analytics", icon: ChartNoAxesCombined, segment: "analytics" }] : []),
     ] },
     { title: "Account", items: [

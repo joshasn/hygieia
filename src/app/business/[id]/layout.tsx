@@ -15,7 +15,8 @@ function sections(ws: Workspace): NavSection[] {
   const can = (p: string) => ws.permissions.includes(p);
   const help = { label: "Help & Support", seg: "help", icon: "help" };
   if (ws.role === "staff") return [{ title: "My workspace", items: [
-    { label: "My Dashboard", seg: "", icon: "home" }, { label: "My Schedule", seg: "calendar", icon: "calendar" }, { label: "My Appointments", seg: "bookings", icon: "list" }, { label: "My Profile", seg: "profile", icon: "team" }] },
+    { label: "My Dashboard", seg: "", icon: "home" }, { label: "My Schedule", seg: "calendar", icon: "calendar" }, { label: "My Appointments", seg: "bookings", icon: "list" }, { label: "My Profile", seg: "profile", icon: "team" }, { label: "My Portfolio", seg: "portfolio", icon: "image" },
+    ...(can("manage_portfolio") ? [{ label: "Inspiration Gallery", seg: "inspiration", icon: "image" }] : [])] },
     { title: "Account", items: [help] }];
   const owner = ws.role === "owner";
   // Same groups and names as the mobile app's workspace menu.
@@ -27,7 +28,7 @@ function sections(ws: Workspace): NavSection[] {
       ...(can("manage_services") ? [{ label: "Services", seg: "services", icon: "scissors" }] : []),
       { label: "Employees", seg: "staff", icon: "team" },
       ...(can("manage_business_settings") ? [{ label: "Business Profile", seg: "profile", icon: "store" }, { label: "Business Location", seg: "location", icon: "pin" }] : []),
-      ...(can("manage_portfolio") ? [{ label: "Inspiration Gallery", seg: "inspiration", icon: "image" }] : [])] },
+      ...(can("manage_portfolio") ? [{ label: "Inspiration Gallery", seg: "inspiration", icon: "image" }] : [{ label: "My Portfolio", seg: "portfolio", icon: "image" }])] },
     { title: "Growth", items: [
       ...(owner || can("manage_business_settings") ? [{ label: "AI Receptionist", seg: "ai-receptionist", icon: "bot", soon: true }, { label: "AI Marketing", seg: "ai-marketing", icon: "megaphone", soon: true }, { label: "Promotions", seg: "promotions", icon: "tag", soon: true }] : []),
       ...(can("view_operational_analytics") || can("view_financials") ? [{ label: "Analytics", seg: "analytics", icon: "chart" }] : [])] },

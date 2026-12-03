@@ -137,7 +137,7 @@ function Shell() {
 }
 
 function titleFor(name: string) {
-  const t: Record<string, string> = { services: "Services", staff: "Employees", profile: "Business Profile", location: "Business Location", portfolio: "Portfolio", "ai-receptionist": "AI Receptionist", "ai-marketing": "AI Marketing", inspiration: "Inspiration Gallery",
+  const t: Record<string, string> = { services: "Services", staff: "Employees", profile: "Business Profile", location: "Business Location", portfolio: "My Portfolio", "ai-receptionist": "AI Receptionist", "ai-marketing": "AI Marketing", inspiration: "Inspiration Gallery",
     analytics: "Analytics", billing: "Subscription & Billing", settings: "Settings", help: "Help & Support", rules: "Booking rules", schedules: "Employee schedules", blocked: "Blocked dates", "time-off": "Time off" };
   return t[name] ?? name;
 }

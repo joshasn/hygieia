@@ -1,9 +1,10 @@
 import { supabase } from "./supabase";
 
 export type InspCategory = { id: string; name: string };
-export type InspMedia = { id: string; image_url: string; caption: string | null; tags: string[]; is_published: boolean };
+export type InspMedia = { id: string; image_url: string; caption: string | null; tags: string[]; is_published: boolean; status: string; title: string | null; description: string | null; platform_category_id: string | null; linked_service_id: string | null; rights_confirmed_at: string | null };
+export type Platform = { id: string; name: string; parent_id: string | null };
 export type InspStyle = { id: string; name: string; description: string | null; category_id: string | null; tags: string[]; is_published: boolean; serviceIds: string[]; media: InspMedia[] };
-export type InspData = { categories: InspCategory[]; styles: InspStyle[]; services: { id: string; name: string }[] };
+export type InspData = { categories: InspCategory[]; styles: InspStyle[]; services: { id: string; name: string }[]; platform: Platform[] };
 
 const clean = (m: string) => m.replace(/^.*?:\s*/, "");
 const NOT_ALLOWED = "You don't have permission to do that.";
@@ -11,18 +12,19 @@ export const tagList = (s: string) => [...new Set(s.split(",").map((t) => t.trim
 
 /** Everything comes from the same tables the web workspace uses. Row-level security (manage_portfolio) decides who may change them. */
 export async function fetchInspiration(businessId: string): Promise<InspData> {
-  const [cats, styles, media, links, svc] = await Promise.all([
+  const [cats, styles, media, links, svc, plat] = await Promise.all([
     supabase.from("inspiration_categories").select("id, name").eq("business_id", businessId).order("sort_order"),
     supabase.from("inspiration_styles").select("id, name, description, category_id, tags, is_published").eq("business_id", businessId).order("created_at"),
-    supabase.from("inspiration_media").select("id, style_id, image_url, caption, tags, is_published").eq("business_id", businessId).order("created_at"),
+    supabase.from("inspiration_media").select("id, style_id, image_url, caption, tags, is_published, status, title, description, platform_category_id, linked_service_id, rights_confirmed_at").eq("business_id", businessId).order("created_at"),
     supabase.from("inspiration_style_services").select("style_id, service_id"),
     supabase.from("services").select("id, name").eq("business_id", businessId).eq("is_active", true).order("name"),
+    supabase.from("inspiration_categories").select("id, name, parent_id").is("business_id", null).eq("is_active", true).order("sort_order"),
   ]);
   const byStyle = new Map<string, InspMedia[]>(), svcByStyle = new Map<string, string[]>();
   for (const m of (media.data ?? []) as (InspMedia & { style_id: string | null })[]) if (m.style_id) byStyle.set(m.style_id, [...(byStyle.get(m.style_id) ?? []), m]);
   for (const l of (links.data ?? []) as { style_id: string; service_id: string }[]) svcByStyle.set(l.style_id, [...(svcByStyle.get(l.style_id) ?? []), l.service_id]);
   return {
-    categories: (cats.data ?? []) as InspCategory[], services: (svc.data ?? []) as { id: string; name: string }[],
+    categories: (cats.data ?? []) as InspCategory[], services: (svc.data ?? []) as { id: string; name: string }[], platform: (plat.data ?? []) as Platform[],
     styles: ((styles.data ?? []) as Omit<InspStyle, "media" | "serviceIds">[]).map((s) => ({ ...s, media: byStyle.get(s.id) ?? [], serviceIds: svcByStyle.get(s.id) ?? [] })),
   };
 }
@@ -101,4 +103,19 @@ export async function uploadInspirationImage(businessId: string, style: { id: st
   const ins = await supabase.from("inspiration_media").insert({ business_id: businessId, style_id: style.id, category_id: style.category_id, image_url: url, caption: caption.trim() || null, tags: tagList(tags) }).select("id").maybeSingle();
   if (ins.error || !ins.data) { await supabase.storage.from("business-media").remove([path]); return { error: ins.error ? clean(ins.error.message) : NOT_ALLOWED }; }
   return {};
+}
+
+export type PostDetails = { title: string; description: string; categoryId: string; serviceId: string; tags: string; rights: boolean };
+/** Publishing is refused by the database without a title, a category and a rights/consent confirmation. */
+export async function savePostDetails(businessId: string, id: string, v: PostDetails): Promise<R> {
+  const row: Record<string, unknown> = { title: v.title.trim() || null, description: v.description.trim() || null, platform_category_id: v.categoryId || null, linked_service_id: v.serviceId || null, tags: tagList(v.tags) };
+  if (v.rights) row.rights_confirmed_at = new Date().toISOString();
+  const { data, error } = await supabase.from("inspiration_media").update(row).eq("id", id).eq("business_id", businessId).select("id").maybeSingle();
+  if (error) return { error: clean(error.message) };
+  return data ? {} : { error: NOT_ALLOWED };
+}
+export async function setPostStatus(businessId: string, id: string, status: "draft" | "published" | "archived"): Promise<R> {
+  const { data, error } = await supabase.from("inspiration_media").update({ status }).eq("id", id).eq("business_id", businessId).select("id").maybeSingle();
+  if (error) return { error: clean(error.message) };
+  return data ? {} : { error: NOT_ALLOWED };
 }
