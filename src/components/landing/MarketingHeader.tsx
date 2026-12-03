@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Wordmark } from "@/components/ui/Wordmark";
 import { MAIN_NAV } from "@/config/site";
+import { AccountLinks } from "./AccountLinks";
 
 export function MarketingHeader() {
   return (
@@ -11,15 +12,13 @@ export function MarketingHeader() {
           {MAIN_NAV.map((n) => <Link key={n.href} href={n.href} className="hover:underline underline-offset-8">{n.label}</Link>)}
         </nav>
         <div className="flex items-center gap-2 md:gap-3">
-          <Link href="/login" className="hidden sm:inline-flex h-10 items-center px-3 text-sm hover:underline underline-offset-8">Log in</Link>
-          <Link href="/register" className="hidden sm:inline-flex h-10 items-center border border-ink px-4 text-sm hover:bg-ink hover:text-ivory transition-colors">Register</Link>
+          <AccountLinks variant="desktop" />
           <Link href="/#download" className="inline-flex h-10 items-center bg-ink px-5 text-sm text-ivory hover:bg-clay-dark transition-colors">Download App</Link>
         </div>
       </div>
       <nav aria-label="Mobile" className="lg:hidden container-x flex gap-5 overflow-x-auto pb-3 text-sm">
         {MAIN_NAV.map((n) => <Link key={n.href} href={n.href} className="whitespace-nowrap">{n.label}</Link>)}
-        <Link href="/login" className="whitespace-nowrap sm:hidden">Log in</Link>
-        <Link href="/register" className="whitespace-nowrap sm:hidden font-medium">Register</Link>
+        <AccountLinks variant="mobile" />
       </nav>
     </header>
   );
