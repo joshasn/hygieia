@@ -1,9 +1,12 @@
+// On Vercel the production domain is provided automatically; NEXT_PUBLIC_SITE_URL overrides it (e.g. for a custom domain).
+const vercelUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : undefined;
+
 export const SITE = {
   name: "HYGIEIA",
   tagline: "Your Beauty World, All in One App.",
   description:
     "HYGIEIA is the Philippine beauty app to discover beauty professionals, explore styles, book appointments, and grow your beauty business.",
-  url: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
+  url: process.env.NEXT_PUBLIC_SITE_URL ?? vercelUrl ?? "http://localhost:3000",
   /** Fill these in when ready; empty values are simply not shown. */
   company: {
     legalName: process.env.NEXT_PUBLIC_COMPANY_NAME ?? "",

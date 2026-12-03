@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { createClient } from "@/utils/supabase/server";
 import { normalizePHMobile } from "@/config/locale";
+import { SITE } from "@/config/site";
 
 export type FormState = { error?: string; success?: string } | undefined;
 
@@ -16,7 +17,7 @@ function safeNext(next: string): string {
 
 async function origin() {
   const h = await headers();
-  return h.get("origin") ?? process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+  return h.get("origin") ?? SITE.url;
 }
 
 export async function login(_: FormState, fd: FormData): Promise<FormState> {
