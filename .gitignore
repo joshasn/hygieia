@@ -41,3 +41,12 @@ yarn-error.log*
 next-env.d.ts
 !.env.example
 docs/expo-go-qr.png
+
+# ai-service
+/ai-service/.venv/
+/ai-service/.cache/
+__pycache__/
+.pytest_cache/
+ai-service/.env
+/ai-service/tests/quality/photos/*/
+!/ai-service/tests/quality/photos/.gitkeep
