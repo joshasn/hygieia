@@ -123,9 +123,14 @@ function StyleCard({ bid, style, cats, services, platform, reload }: { bid: stri
             <View key={m.id} style={{ width: "31%" }}>
               <Image source={{ uri: m.image_url }} accessibilityLabel={m.caption ?? style.name} style={{ width: "100%", aspectRatio: 1, borderRadius: 4, backgroundColor: c.sand, opacity: m.status === "published" ? 1 : 0.55 }} />
               <Text style={{ fontSize: 10, color: m.status === "published" ? c.sage : c.stone, marginTop: 2 }} numberOfLines={1}>{m.title ?? "Untitled"} · {m.status === "published" ? "Published" : m.status === "archived" ? "Archived" : m.status === "pending_review" ? "Awaiting approval" : "Draft"}</Text>
-              <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 4 }}>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 6, marginTop: 4 }}>
                 <Pressable disabled={busy} hitSlop={8} onPress={() => setEditing(editing === m.id ? null : m.id)}><Text style={{ fontSize: 11, color: c.ink, textDecorationLine: "underline" }}>Details</Text></Pressable>
                 <Pressable disabled={busy} hitSlop={8} onPress={() => run(() => setPostStatus(bid, m.id, m.status === "published" ? "draft" : m.status === "archived" ? "draft" : "published"))}><Text style={{ fontSize: 11, color: c.ink, textDecorationLine: "underline" }}>{m.status === "published" ? "Unpublish" : m.status === "archived" ? "Restore" : "Publish"}</Text></Pressable>
+                {m.status !== "archived" && m.status !== "pending_review" && (
+                  <Pressable disabled={busy} hitSlop={8} accessibilityLabel="Archive image" onPress={() => {
+                    const go = () => run(() => setPostStatus(bid, m.id, "archived"));
+                    if (m.status === "published") Alert.alert("Archive this image?", "Customers will stop seeing it. You can restore it later.", [{ text: "Cancel", style: "cancel" }, { text: "Archive", onPress: go }]); else go();
+                  }}><Text style={{ fontSize: 11, color: c.ink, textDecorationLine: "underline" }}>Archive</Text></Pressable>)}
                 <Pressable disabled={busy} hitSlop={8} accessibilityLabel="Delete image" onPress={() => Alert.alert("Delete this image?", undefined, [{ text: "Cancel", style: "cancel" }, { text: "Delete", style: "destructive", onPress: () => run(() => deleteMedia(bid, m)) }])}><Trash2 size={14} color={c.stone} /></Pressable>
               </View>
             </View>))}
@@ -139,7 +144,7 @@ function StyleCard({ bid, style, cats, services, platform, reload }: { bid: stri
         <Button size="sm" title={edit ? "Close" : "Edit"} variant="secondary" onPress={() => setEdit(!edit)} />
         <Button size="sm" title="Delete" variant="danger" onPress={confirmDelete} disabled={busy} />
       </View>
-      <Text style={{ fontSize: 11, color: c.stone, marginTop: sp.sm }}>New photos start as drafts. Tap Details on a photo to add a title and category and confirm your rights, then publish. Customers only see what you publish. JPG, PNG or WebP, up to 5 MB.</Text>
+      <Text style={{ fontSize: 11, color: c.stone, marginTop: sp.sm }}>New photos start as drafts. Tap Details on a photo to add a title and category and confirm your rights, then publish. Archive hides a photo without deleting it; Restore brings it back as a draft. Customers only see what you publish. JPG, PNG or WebP, up to 5 MB.</Text>
       {edit ? <View style={{ marginTop: sp.md }}><StyleForm bid={bid} style={style} cats={cats} services={services} onDone={() => { setEdit(false); reload(); }} /></View> : null}
     </Card>);
 }

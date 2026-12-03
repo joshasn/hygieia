@@ -132,3 +132,11 @@ def test_verifier_fails_closed_when_auth_unreachable(monkeypatch):
     with pytest.raises(HTTPException) as e:
         _verifier(boom).user_id("t")
     assert e.value.status_code == 503
+
+
+# ---- /ai prefix (Vercel mounts the service at /ai/* and does not strip the prefix)
+def test_routes_work_under_ai_prefix_with_same_security(client):
+    assert client.get("/ai/health").json() == {"ok": True}
+    assert client.post("/ai/search/text", json={"text": "nails"}).status_code == 401
+    assert client.post("/ai/search/text", json={"text": "nails"}, headers=GOOD).status_code == 200
+    assert client.post("/ai/embed/text", json={"text": "x"}, headers=GOOD).status_code == 403

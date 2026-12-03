@@ -95,6 +95,16 @@ add a class implementing `EmbeddingProvider` (`app/provider.py`); if its dimensi
 index; then re-queue everything: `update inspiration_embeddings set status='pending', embedding=null, image_sha256=null, attempts=0, next_attempt_at=now();`.
 Text and photo vectors must come from the same model.
 
+## Vercel (multi-service project)
+
+`vercel.json` at the repo root defines two services: `app` (the Next.js site, public at `/`) and `ai-service` (this API, public only at `/ai/*`).
+Vercel does **not** strip the mount prefix, so the API answers at both `/health` (standalone/local) and `/ai/health` (on Vercel).
+The mobile app's `EXPO_PUBLIC_AI_URL` is then `https://<your-domain>/ai`. No service calls another, so there are no bindings.
+Set the `SUPABASE_*` / `INTERNAL_API_KEY` variables in the Vercel project (they are shared by services). Known gaps before relying on this:
+the CPU torch wheel plus the ~600 MB model exceed Vercel's standard Python size limit (needs Large Functions, beta, or a different host); serverless
+functions cannot run the always-on embedding worker (`WORKER_ENABLED` must stay `0`), so a scheduled job that runs the worker would be needed;
+cold starts reload the model. None of this has been deployed or verified.
+
 ## Deployment and cost
 
 The model needs about 1.5–2 GB RAM on CPU, so free 512 MB tiers will not run it. One small CPU container (roughly $5–15/month on Fly.io, Render or Railway)
