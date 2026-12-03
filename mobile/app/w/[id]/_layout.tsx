@@ -27,7 +27,7 @@ function useCurrentSegment(id: string) {
 
 function RoleBadge() {
   const { ws } = useWorkspace();
-  return <Badge label={ws.role === "owner" ? "Owner" : ws.role === "manager" ? "Manager" : "Staff"} tone="neutral" />;
+  return <Badge label={ws.role === "owner" ? "Owner" : ws.role === "manager" ? "Manager" : "Employee"} tone="neutral" />;
 }
 
 /** Wide screens: persistent sidebar (brand, business, grouped navigation, mode switcher). */
@@ -41,7 +41,7 @@ function Sidebar() {
     <View style={{ width: 264, backgroundColor: c.paper, borderRightWidth: 1, borderRightColor: c.line }}>
       <ScrollView contentContainerStyle={{ padding: sp.lg }}>
         <Text style={{ fontSize: 13, fontWeight: "700", letterSpacing: 3, color: c.ink, marginBottom: sp.lg }}>HYGIEIA</Text>
-        <View style={{ paddingBottom: sp.lg, borderBottomWidth: 1, borderBottomColor: c.line }}><WorkspaceSelector label={ws.name} caption={`${ws.role === "owner" ? "Owner" : ws.role === "manager" ? "Manager" : "Staff"} · Business mode`} active={ws.business_id} /></View>
+        <View style={{ paddingBottom: sp.lg, borderBottomWidth: 1, borderBottomColor: c.line }}><WorkspaceSelector label={ws.name} caption={`${ws.role === "owner" ? "Owner" : ws.role === "manager" ? "Manager" : "Employee"} · Business mode`} active={ws.business_id} /></View>
         {nav.map((sec) => (
           <View key={sec.title} style={{ marginTop: sp.lg }}>
             <Text style={{ fontSize: 11, fontWeight: "600", letterSpacing: 0.8, color: c.stone, marginBottom: 6, paddingHorizontal: sp.sm }}>{sec.title.toUpperCase()}</Text>
@@ -137,8 +137,8 @@ function Shell() {
 }
 
 function titleFor(name: string) {
-  const t: Record<string, string> = { services: "Services", staff: "Staff", profile: "Business Profile", location: "Business Location", portfolio: "Portfolio", "ai-receptionist": "AI Receptionist", "ai-marketing": "AI Marketing", inspiration: "Inspiration",
-    analytics: "Analytics", billing: "Subscription & Billing", settings: "Settings", help: "Help & Support", rules: "Booking rules", schedules: "Staff schedules", blocked: "Blocked dates", "time-off": "Time off" };
+  const t: Record<string, string> = { services: "Services", staff: "Employees", profile: "Business Profile", location: "Business Location", portfolio: "Portfolio", "ai-receptionist": "AI Receptionist", "ai-marketing": "AI Marketing", inspiration: "Inspiration Gallery",
+    analytics: "Analytics", billing: "Subscription & Billing", settings: "Settings", help: "Help & Support", rules: "Booking rules", schedules: "Employee schedules", blocked: "Blocked dates", "time-off": "Time off" };
   return t[name] ?? name;
 }
 

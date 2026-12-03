@@ -30,16 +30,15 @@ export function buildNav(ws: WorkspaceInfo): NavSection[] {
     ] },
     { title: "Business management", items: [
       ...(can("manage_services") ? [{ key: "services", label: "Services", icon: BriefcaseBusiness, segment: "services" }] : []),
-      { key: "staff", label: "Staff", icon: UserRound, segment: "staff" },
+      { key: "staff", label: "Employees", icon: UserRound, segment: "staff" },
       ...(can("manage_business_settings") ? [{ key: "profile", label: "Business Profile", icon: BriefcaseBusiness, segment: "profile" }] : []),
       ...(can("manage_business_settings") ? [{ key: "location", label: "Business Location", icon: MapPin, segment: "location" }] : []),
-      ...(can("manage_portfolio") ? [{ key: "portfolio", label: "Portfolio", icon: Images, segment: "portfolio", soon: true }] : []),
     ] },
     { title: "Growth", items: [
       ...(owner || can("manage_business_settings") ? [
         { key: "ai-receptionist", label: "AI Receptionist", icon: Headset, segment: "ai-receptionist", soon: true },
         { key: "ai-marketing", label: "AI Marketing", icon: Megaphone, segment: "ai-marketing", soon: true }] : []),
-      ...(can("manage_portfolio") ? [{ key: "inspiration", label: "Inspiration", icon: Images, segment: "inspiration", soon: true }] : []),
+      ...(can("manage_portfolio") ? [{ key: "inspiration", label: "Inspiration Gallery", icon: Images, segment: "inspiration" }] : []),
       ...(can("view_operational_analytics") || can("view_financials") ? [{ key: "analytics", label: "Analytics", icon: ChartNoAxesCombined, segment: "analytics" }] : []),
     ] },
     { title: "Account", items: [

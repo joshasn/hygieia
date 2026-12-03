@@ -51,3 +51,20 @@ export const manilaMidnight = (ymd: string) => new Date(Date.parse(`${ymd}T00:00
 export function addDaysYMD(ymd: string, n: number) { return manilaYMD(new Date(manilaMidnight(ymd).getTime() + n * 86400000 + 12 * 3600000)); }
 /** Manila hour/minute and weekday (0 = Sunday) of an instant. */
 export function manilaParts(iso: string) { const m = new Date(new Date(iso).getTime() + OFF); return { h: m.getUTCHours(), min: m.getUTCMinutes(), dow: m.getUTCDay(), ymd: `${m.getUTCFullYear()}-${pad(m.getUTCMonth() + 1)}-${pad(m.getUTCDate())}` }; }
+
+export type RangeKey = "today" | "yesterday" | "7d" | "30d" | "custom";
+/** Date filter shared by Overview and Payments. All boundaries are Manila midnights; `to` is exclusive. */
+export function parseRange(sp: { range?: string; from?: string; to?: string }) {
+  const today = manilaYMD();
+  let key: RangeKey = (["today", "yesterday", "7d", "30d", "custom"] as const).includes(sp.range as RangeKey) ? (sp.range as RangeKey) : "7d";
+  let from = addDaysYMD(today, -6), to = addDaysYMD(today, 1);
+  if (key === "today") from = today;
+  if (key === "yesterday") { from = addDaysYMD(today, -1); to = today; }
+  if (key === "30d") from = addDaysYMD(today, -29);
+  if (key === "custom") {
+    const f = validYMD(sp.from), t = validYMD(sp.to ?? sp.from);
+    if (sp.from && sp.to && f <= t) { from = f; to = addDaysYMD(t, 1); } else key = "7d";
+  }
+  const days = Math.round((manilaMidnight(to).getTime() - manilaMidnight(from).getTime()) / 86400000);
+  return { key, from, to, days: Math.min(days, 92), fromISO: manilaMidnight(from).toISOString(), toISO: manilaMidnight(to).toISOString(), today };
+}

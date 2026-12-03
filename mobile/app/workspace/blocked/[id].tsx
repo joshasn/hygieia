@@ -43,7 +43,7 @@ export default function Blocked() {
       {list.loading && !list.data ? <ActivityIndicator /> : (list.data ?? []).length === 0 ? <Notice>Nothing blocked.</Notice> : (list.data ?? []).map((b) => (
         <View key={b.id} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: 1, borderColor: c.line }}>
           <View style={{ flex: 1 }}><Text>{formatManilaDateTime(b.starts_at)} to {formatManilaDateTime(new Date(new Date(b.ends_at).getTime() - 1000).toISOString())}</Text>
-            <Text style={{ fontSize: 12, color: c.stone }}>{b.reason ?? "Blocked"} · {b.staff_id ? (staff.data ?? []).find((m) => m.id === b.staff_id)?.display_name ?? "Staff" : "Whole business"}</Text></View>
+            <Text style={{ fontSize: 12, color: c.stone }}>{b.reason ?? "Blocked"} · {b.staff_id ? (staff.data ?? []).find((m) => m.id === b.staff_id)?.display_name ?? "Employee" : "Whole business"}</Text></View>
           <Pressable onPress={async () => { await removeBlockedDate(b.id); list.reload(); }}><Text style={{ textDecorationLine: "underline" }}>Remove</Text></Pressable>
         </View>))}
     </ScrollView>

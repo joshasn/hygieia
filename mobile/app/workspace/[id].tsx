@@ -121,7 +121,7 @@ export default function Workspace({ only }: { only?: Part[] } = {}) {
         <Input label="City / municipality" value={form.city} onChangeText={(v) => setForm({ ...form, city: v })} autoCapitalize="words" />
         <Input label="Barangay" value={form.barangay} onChangeText={(v) => setForm({ ...form, barangay: v })} autoCapitalize="words" />
         <Button title="Save profile" onPress={saveProfile} />
-        <Text style={{ fontSize: 12, color: c.stone, marginTop: 10 }}>Photo uploads and staff accounts are planned for the next phase.</Text>
+        <Text style={{ fontSize: 12, color: c.stone, marginTop: 10 }}>Photo uploads and employee accounts are planned for the next phase.</Text>
       </Section>}
     </Page>
   );

@@ -98,7 +98,7 @@ export default async function Calendar({ params, searchParams }: { params: Promi
               <div className="flex h-9 items-center justify-center border-b border-line px-1 text-xs font-medium"><span className="truncate">{c.label}</span></div>
               <div className="relative" style={{ height: (H1 - H0) * PX }}>{lines}{blockedFor(c).map((b) => shade(b, c.day))}{c.items.map(block)}</div>
             </div>))}
-          {cols.length === 0 && <p className="p-6 text-sm text-stone">No active staff yet.</p>}
+          {cols.length === 0 && <p className="p-6 text-sm text-stone">No active employees yet.</p>}
         </div>
       </div>);
   }
@@ -121,7 +121,7 @@ export default async function Calendar({ params, searchParams }: { params: Promi
       </div>
       {!own && staff.length > 0 && (
         <div className="mt-4 flex flex-wrap gap-2 text-sm">
-          <Link href={qs({ staff: "", appt: undefined })} className={`px-3 py-1 ${!staffFilter ? "bg-sand font-medium" : "border border-line"}`}>All staff</Link>
+          <Link href={qs({ staff: "", appt: undefined })} className={`px-3 py-1 ${!staffFilter ? "bg-sand font-medium" : "border border-line"}`}>All employees</Link>
           {staff.map((s) => <Link key={s.id} href={qs({ staff: s.id, appt: undefined })} className={`px-3 py-1 ${staffFilter === s.id ? "bg-sand font-medium" : "border border-line"}`}>{s.display_name}</Link>)}
         </div>)}
       <p className="mt-3 text-xs text-stone">Times are Philippine time (Asia/Manila). Shaded areas are blocked dates, holidays or approved time off. New bookings arrive from customers and are confirmed automatically.</p>

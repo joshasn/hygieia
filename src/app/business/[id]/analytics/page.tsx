@@ -11,9 +11,9 @@ function Bars({ title, values, fmt }: { title: string; values: number[]; fmt: (n
       <h2 className="font-medium">{title}</h2>
       <div className="mt-4 flex h-36 items-end gap-2" role="img" aria-label={`${title}, last ${WEEKS} weeks: ${values.map(fmt).join(", ")}`}>
         {values.map((v, i) => (
-          <div key={i} className="flex flex-1 flex-col items-center justify-end gap-1">
+          <div key={i} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
             <span className="text-[10px] text-stone">{v ? fmt(v) : ""}</span>
-            <div className={`w-full ${i === values.length - 1 ? "bg-clay" : "bg-sand"}`} style={{ height: `${Math.max(2, (v / max) * 100)}%` }} />
+            <div className={`w-full ${i === values.length - 1 ? "bg-clay" : "bg-clay/40"}`} style={{ height: `${v ? Math.max(4, (v / max) * 80) : 1}%` }} />
           </div>))}
       </div>
       <div className="mt-1 flex gap-2 text-[10px] text-stone">{values.map((_, i) => <span key={i} className="flex-1 text-center">{i === values.length - 1 ? "This wk" : `-${values.length - 1 - i}w`}</span>)}</div>

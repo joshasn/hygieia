@@ -7,7 +7,7 @@ import { businessLogout } from "./actions";
 
 export const metadata: Metadata = { title: "Business workspace", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
-const ROLE = { owner: "Owner", manager: "Manager", staff: "Staff" } as const;
+const ROLE = { owner: "Owner", manager: "Manager", staff: "Employee" } as const;
 
 export default async function BusinessHome({ searchParams }: { searchParams: Promise<{ denied?: string; pick?: string }> }) {
   const { denied, pick } = await searchParams;

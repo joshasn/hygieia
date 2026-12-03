@@ -41,7 +41,7 @@ export function useWorkspaces() {
   return { session, authLoading, spaces, apps, loading: loading || authLoading, error, reload: load };
 }
 
-export const ROLE_LABEL: Record<string, string> = { owner: "Owner", manager: "Manager", staff: "Staff" };
+export const ROLE_LABEL: Record<string, string> = { owner: "Owner", manager: "Manager", staff: "Employee" };
 export const APP_TONE: Record<AppStatus, "neutral" | "info" | "warning" | "success" | "danger"> = {
   draft: "neutral", submitted: "info", under_review: "info", info_required: "warning", approved: "success", rejected: "danger", suspended: "danger",
 };

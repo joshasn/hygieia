@@ -116,3 +116,43 @@ export async function saveStaffProfile(businessId: string, staffId: string, bio:
   if (error) return { error: msg(error.message) };
   return data ? done(businessId) : { error: NOT_ALLOWED };
 }
+
+export type Place = { lat: number; lng: number; label: string };
+export type Address = { formatted: string; street: string; barangay: string; city: string; province: string; region: string };
+const inPH = (lat: number, lng: number) => lat >= 4 && lat <= 22 && lng >= 116 && lng <= 128;
+const UA = { "User-Agent": "hygieia-business-workspace", "Accept-Language": "en" };
+
+/** Address search through OpenStreetMap Nominatim, called from the server only when the owner presses search. No API key is stored anywhere. */
+export async function searchPlaces(query: string): Promise<{ places: Place[]; error?: string }> {
+  const q = query.trim().slice(0, 200);
+  if (!q) return { places: [] };
+  try {
+    const u = new URL("https://nominatim.openstreetmap.org/search");
+    u.search = new URLSearchParams({ q: /philippines/i.test(q) ? q : `${q}, Philippines`, format: "jsonv2", countrycodes: "ph", limit: "5" }).toString();
+    const r = await fetch(u, { headers: UA, cache: "no-store" });
+    if (!r.ok) return { places: [], error: "Address search is unavailable right now. Click the map to place the pin instead." };
+    const hits = (await r.json()) as { lat: string; lon: string; display_name: string }[];
+    return { places: hits.map((h) => ({ lat: Number(h.lat), lng: Number(h.lon), label: h.display_name })).filter((p) => inPH(p.lat, p.lng)) };
+  } catch { return { places: [], error: "Address search is unavailable right now. Click the map to place the pin instead." }; }
+}
+export async function reverseGeocode(lat: number, lng: number): Promise<Address | null> {
+  if (!inPH(lat, lng)) return null;
+  try {
+    const u = new URL("https://nominatim.openstreetmap.org/reverse");
+    u.search = new URLSearchParams({ lat: String(lat), lon: String(lng), format: "jsonv2", addressdetails: "1", zoom: "18" }).toString();
+    const r = await fetch(u, { headers: UA, cache: "no-store" });
+    if (!r.ok) return null;
+    const d = (await r.json()) as { display_name?: string; address?: Record<string, string> };
+    const a = d.address ?? {};
+    return { formatted: d.display_name ?? "", street: [a.house_number, a.road].filter(Boolean).join(" "), barangay: a.suburb || a.neighbourhood || a.quarter || a.village || "", city: a.city || a.town || a.municipality || a.county || "", province: a.state_district || a.province || "", region: a.state || a.region || "" };
+  } catch { return null; }
+}
+export type LocationInput = { lat: number | null; lng: number | null; address: Address; visibility: "exact" | "approximate" | "after_booking" | "hidden"; homeBased: boolean | null };
+/** The database function enforces permission, the Philippines bounds, and the owner-only home-address rules. */
+export async function saveLocation(businessId: string, v: LocationInput): Promise<R> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_business_location", { p_business: businessId, p_lat: v.lat, p_lng: v.lng, p_formatted: v.address.formatted, p_street: v.address.street, p_barangay: v.address.barangay,
+    p_city: v.address.city, p_province: v.address.province, p_region: v.address.region, p_visibility: v.visibility, p_home_based: v.homeBased });
+  if (error) return { error: msg(error.message) };
+  return done(businessId);
+}

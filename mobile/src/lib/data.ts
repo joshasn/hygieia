@@ -338,9 +338,9 @@ export async function fetchMyBreaks(staffId: string) {
   return (data ?? []) as { id: string; weekday: number; starts: string; ends: string }[];
 }
 export const PERMISSION_LABELS: Record<string, string> = {
-  view_all_appointments: "See all appointments", manage_appointments: "Manage all bookings", cancel_bookings: "Cancel bookings", manage_staff_schedules: "Manage staff schedules",
+  view_all_appointments: "See all appointments", manage_appointments: "Manage all bookings", cancel_bookings: "Cancel bookings", manage_staff_schedules: "Manage employee schedules",
   approve_time_off: "Approve time off", view_customer_contact: "See customer contact details", view_operational_analytics: "See operational analytics", view_financials: "See revenue & financials",
-  manage_services: "Manage services & prices", manage_portfolio: "Manage portfolio", manage_business_settings: "Manage business settings", manage_staff: "Manage staff & invitations", mark_appointments: "Mark arrived / completed / no-show",
+  manage_services: "Manage services & prices", manage_portfolio: "Manage portfolio", manage_business_settings: "Manage business settings", manage_staff: "Manage employees & invitations", mark_appointments: "Mark arrived / completed / no-show",
 };
 
 /** Professionals with no app account (can't sign in) — e.g. added by the owner or invited but not yet accepted. */

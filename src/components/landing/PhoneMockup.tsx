@@ -56,7 +56,7 @@ export function BusinessScreen() {
       <p className="display text-[1.2rem] mb-3">Today</p>
       {[["10:00", "Gel manicure", "Confirmed"], ["12:30", "Lash lift", "Confirmed"], ["15:00", "Consultation", "Requested"]].map(([t, n, s]) => (
         <div key={t} className="flex gap-2 border-b border-line py-2 text-[0.6rem]"><span className="w-9 text-stone">{t}</span><span className="flex-1">{n}</span><span className="text-stone">{s}</span></div>))}
-      <div className="grid grid-cols-2 gap-2 mt-4">{["Customers", "Services", "Staff", "Insights"].map((x) => <div key={x} className="border border-line bg-paper text-[0.6rem] py-3 text-center">{x}</div>)}</div>
+      <div className="grid grid-cols-2 gap-2 mt-4">{["Customers", "Services", "Employees", "Insights"].map((x) => <div key={x} className="border border-line bg-paper text-[0.6rem] py-3 text-center">{x}</div>)}</div>
     </div>
   );
 }

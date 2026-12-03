@@ -47,7 +47,7 @@ export default function Overview() {
 
   const actions = [
     can("manage_services") && { icon: BriefcaseBusiness, title: "Add a service", seg: "services" },
-    can("manage_staff") && { icon: UserPlus, title: "Invite staff", seg: "staff" },
+    can("manage_staff") && { icon: UserPlus, title: "Invite employees", seg: "staff" },
     (can("manage_staff_schedules") || can("manage_business_settings")) && { icon: CalendarClock, title: "Manage availability", seg: "schedules" },
     { icon: CalendarDays, title: "View calendar", seg: "calendar" },
     can("manage_portfolio") && { icon: Images, title: "Update portfolio", seg: "portfolio" },

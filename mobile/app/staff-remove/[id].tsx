@@ -90,7 +90,7 @@ function Flow({ staffId, resolveMode }: { staffId: string; resolveMode: boolean 
         return setMsg(r.error.message.replace(/^.*?:\s*/, "").replace(/^UNRESOLVED:/, ""));
       }
       const out = r.data as { reassigned: number; cancelled: number; left_for_later: number };
-      Alert.alert(resolveMode ? "Done" : `${pv!.staff.name} removed`, `${out.reassigned} reassigned · ${out.cancelled} cancelled${out.left_for_later ? ` · ${out.left_for_later} still need attention` : ""}. Customers and staff were notified.`);
+      Alert.alert(resolveMode ? "Done" : `${pv!.staff.name} removed`, `${out.reassigned} reassigned · ${out.cancelled} cancelled${out.left_for_later ? ` · ${out.left_for_later} still need attention` : ""}. Customers and employees were notified.`);
       router.back();
     };
     const lines = [`${nRe} appointment(s) will be reassigned.`, nCa ? `${nCa} will be CANCELLED and the customers notified:\n${cancelList}` : "", !resolveMode ? "Their access to this business is revoked immediately. Past appointments and records are kept." : ""].filter(Boolean).join("\n\n");
@@ -99,8 +99,8 @@ function Flow({ staffId, resolveMode }: { staffId: string; resolveMode: boolean 
 
   return (
     <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 80 }} keyboardShouldPersistTaps="handled">
-      <Stack.Screen options={{ title: resolveMode ? "Resolve appointments" : "Remove staff member" }} />
-      <Eyebrow>{resolveMode ? "Needs attention" : "Staff management"}</Eyebrow>
+      <Stack.Screen options={{ title: resolveMode ? "Resolve appointments" : "Remove employee" }} />
+      <Eyebrow>{resolveMode ? "Needs attention" : "Employee management"}</Eyebrow>
       <Display size={30}>{resolveMode ? `${pv.staff.name}'s appointments` : `Removing ${pv.staff.name}`}</Display>
 
       <View style={{ borderWidth: 1, borderColor: c.line, backgroundColor: c.paper, padding: 14, marginTop: 14 }}>
@@ -109,7 +109,7 @@ function Flow({ staffId, resolveMode }: { staffId: string; resolveMode: boolean 
           <View key={k} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 6, borderBottomWidth: 1, borderColor: c.line }}><Text style={{ color: c.stone }}>{k}</Text><Text style={{ flex: 1, textAlign: "right" }}>{v}</Text></View>))}
       </View>
 
-      {pv.counts.upcoming > 0 && <Notice kind="error">This staff member has upcoming appointments. Choose how you want to handle these appointments before removing their access.</Notice>}
+      {pv.counts.upcoming > 0 && <Notice kind="error">This employee has upcoming appointments. Choose how you want to handle these appointments before removing their access.</Notice>}
       {pv.counts.upcoming > 0 && <Text style={{ marginVertical: 8, lineHeight: 21 }}>{pv.counts.upcoming} upcoming · {pv.counts.reassignable} can be reassigned · {pv.counts.needs_attention} require cancellation or manual intervention{pv.counts.in_progress ? ` · ${pv.counts.in_progress} in progress` : ""}</Text>}
       {pv.other_active_staff === 0 && pv.counts.upcoming > 0 && <Notice>There is no other professional to take these appointments. You can cancel them, or keep them temporarily (owner only).</Notice>}
 

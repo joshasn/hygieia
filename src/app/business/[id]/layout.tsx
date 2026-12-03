@@ -1,72 +1,59 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SITE } from "@/config/site";
 import { Wordmark } from "@/components/ui/Wordmark";
-import { requireWorkspace, type Workspace } from "@/lib/business";
+import { manilaDay, requireWorkspace, type Workspace } from "@/lib/business";
 import { businessLogout } from "../actions";
-import { NavLink } from "./NavLink";
+import { Shell, type NavSection } from "./Shell";
 
 export const metadata: Metadata = { title: "Business workspace", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
-const ROLE = { owner: "Owner", manager: "Manager", staff: "Staff" } as const;
+const ROLE = { owner: "Owner", manager: "Manager", staff: "Employee" } as const;
 
-type Item = { label: string; seg: string; soon?: boolean };
-/** Same visibility rules as the mobile app. Presentation only: the database checks every read and write. */
-function nav(ws: Workspace): { title: string; items: Item[] }[] {
+/** Same visibility rules as the mobile app. Presentation only: the database checks every read and write, and each page re-checks on the server. */
+function sections(ws: Workspace): NavSection[] {
   const can = (p: string) => ws.permissions.includes(p);
-  if (ws.role === "staff") return [{ title: "My workspace", items: [{ label: "My Dashboard", seg: "" }, { label: "My Appointments", seg: "bookings" }, { label: "My Schedule", seg: "calendar" }, { label: "My Profile", seg: "profile" }] }];
-  return [
-    { title: "Workspace", items: [{ label: "Overview", seg: "" }, { label: "Calendar", seg: "calendar" }, { label: "Bookings", seg: "bookings" },
-      ...(can("view_all_appointments") ? [{ label: "Customers", seg: "customers" }] : [])] },
+  const help = { label: "Help & Support", seg: "help", icon: "help" };
+  if (ws.role === "staff") return [{ title: "My workspace", items: [
+    { label: "My Dashboard", seg: "", icon: "home" }, { label: "My Schedule", seg: "calendar", icon: "calendar" }, { label: "My Appointments", seg: "bookings", icon: "list" }, { label: "My Profile", seg: "profile", icon: "team" }] },
+    { title: "Account", items: [help] }];
+  const owner = ws.role === "owner";
+  // Same groups and names as the mobile app's workspace menu.
+  return ([
+    { title: "Workspace", items: [
+      { label: "Overview", seg: "", icon: "home" }, { label: "Calendar", seg: "calendar", icon: "calendar" }, { label: "Bookings", seg: "bookings", icon: "list" },
+      ...(can("view_all_appointments") ? [{ label: "Customers", seg: "customers", icon: "users" }] : [])] },
     { title: "Business management", items: [
-      ...(can("manage_services") ? [{ label: "Services", seg: "services" }] : []),
-      { label: "Staff Management", seg: "staff" },
-      ...(can("manage_business_settings") ? [{ label: "Business Profile", seg: "profile" }] : [])] },
+      ...(can("manage_services") ? [{ label: "Services", seg: "services", icon: "scissors" }] : []),
+      { label: "Employees", seg: "staff", icon: "team" },
+      ...(can("manage_business_settings") ? [{ label: "Business Profile", seg: "profile", icon: "store" }, { label: "Business Location", seg: "location", icon: "pin" }] : []),
+      ...(can("manage_portfolio") ? [{ label: "Inspiration Gallery", seg: "inspiration", icon: "image" }] : [])] },
     { title: "Growth", items: [
-      ...(can("manage_portfolio") ? [{ label: "Inspiration", seg: "inspiration" }] : []),
-      ...(ws.role === "owner" || can("manage_business_settings") ? [{ label: "AI Receptionist", seg: "ai-receptionist", soon: true }, { label: "AI Marketing", seg: "ai-marketing", soon: true }] : []),
-      ...(can("view_operational_analytics") || can("view_financials") ? [{ label: "Analytics", seg: "analytics" }] : [])] },
+      ...(owner || can("manage_business_settings") ? [{ label: "AI Receptionist", seg: "ai-receptionist", icon: "bot", soon: true }, { label: "AI Marketing", seg: "ai-marketing", icon: "megaphone", soon: true }, { label: "Promotions", seg: "promotions", icon: "tag", soon: true }] : []),
+      ...(can("view_operational_analytics") || can("view_financials") ? [{ label: "Analytics", seg: "analytics", icon: "chart" }] : [])] },
     { title: "Account", items: [
-      ...(ws.role === "owner" ? [{ label: "Subscription & Billing", seg: "billing" }] : []),
-      ...(can("manage_business_settings") ? [{ label: "Settings", seg: "settings" }] : [])] },
-  ].filter((s) => s.items.length);
+      ...(can("view_financials") ? [{ label: "Payments & Transactions", seg: "payments", icon: "wallet" }] : []),
+      ...(owner ? [{ label: "Subscription & Billing", seg: "billing", icon: "card" }] : []),
+      ...(can("manage_business_settings") ? [{ label: "Settings", seg: "settings", icon: "settings" }] : []), help] },
+  ] as NavSection[]).filter((s) => s.items.length);
 }
 
 export default async function BusinessLayout({ children, params }: { children: React.ReactNode; params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { user, ws, workspaces } = await requireWorkspace(id);          // redirects unless the user is a member of THIS business
-  const base = `/business/${id}`;
-  const sections = nav(ws);
+  const { user, ws, workspaces, supabase } = await requireWorkspace(id);          // redirects unless the user is a member of THIS business
   if (ws.status === "suspended") return (
     <main className="min-h-screen grid place-items-center px-6"><div className="max-w-md"><Wordmark /><h1 className="display text-3xl mt-8">This business is suspended</h1>
       <p className="mt-3 text-stone">The workspace is unavailable until HYGIEIA lifts the suspension.</p><Link href="/business?pick=1" className="mt-6 inline-block underline">Back to your workspaces</Link></div></main>);
-  const side = (
-    <>
-      <div className="px-3"><Wordmark className="!text-lg" /></div>
-      <div className="mt-6 border-y border-line px-3 py-4">
-        <p className="truncate font-medium">{ws.name}</p>
-        <p className="text-xs text-stone">{ROLE[ws.role]} · Business mode</p>
-        {workspaces.length > 1 && <Link href="/business?pick=1" className="mt-2 inline-block text-xs underline underline-offset-4">Switch business</Link>}
-      </div>
-      <nav className="mt-4 flex-1 space-y-5 overflow-y-auto">
-        {sections.map((s) => (
-          <div key={s.title}><p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-stone">{s.title}</p>
-            {s.items.map((i) => <NavLink key={i.label} href={i.seg ? `${base}/${i.seg}` : base} label={i.label} exact={!i.seg} soon={i.soon} />)}</div>))}
-      </nav>
-      <div className="border-t border-line px-3 pt-4 text-xs text-stone">
-        <p className="truncate">{user.email}</p>
-        <form action={businessLogout}><button className="mt-2 underline underline-offset-4">Sign out</button></form>
-      </div>
-    </>);
+  const [{ data: n }, { count }, pending] = await Promise.all([
+    supabase.from("notifications").select("id, title, body, created_at, read_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(8),
+    supabase.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", user.id).is("read_at", null),
+    supabase.from("appointments").select("id", { count: "exact", head: true }).eq("business_id", id).eq("status", "pending_payment").gte("starts_at", manilaDay().from),
+  ]);
+  const secs = sections(ws);
+  for (const s of secs) for (const i of s.items) if (i.seg === "bookings" && (pending.count ?? 0) > 0 && ws.role !== "staff") i.badge = pending.count ?? 0;
+  const notices = ((n ?? []) as { id: string; title: string; body: string | null; created_at: string; read_at: string | null }[]).map((x) => ({ id: x.id, title: x.title, body: x.body, created_at: x.created_at, read: !!x.read_at }));
   return (
-    <div className="min-h-screen lg:flex">
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-line bg-paper p-4 lg:sticky lg:top-0 lg:flex lg:h-screen">{side}</aside>
-      <div className="min-w-0 flex-1">
-        <details className="border-b border-line bg-paper lg:hidden">
-          <summary className="flex h-14 cursor-pointer list-none items-center justify-between px-5"><span className="font-medium">{ws.name}</span><span className="text-sm text-stone">Menu</span></summary>
-          <div className="flex flex-col p-4">{side}</div>
-        </details>
-        <main className="mx-auto max-w-6xl px-5 py-8 md:px-8">{children}</main>
-      </div>
-    </div>
+    <Shell id={id} name={ws.name} roleLabel={ROLE[ws.role]} email={user.email ?? ""} sections={secs} switchTo={workspaces.map((w) => ({ id: w.business_id, name: w.name }))}
+      notices={notices} unread={count ?? 0} supportEmail={SITE.company.contactEmail} logout={businessLogout}>{children}</Shell>
   );
 }

@@ -4,9 +4,9 @@ import { useState, useTransition } from "react";
 import { inviteStaff, removalPreview, removeStaff, reviewTimeOff, revokeInvitation, setMemberAccess, type PlanItem } from "../../actions";
 
 export const PERMISSION_LABELS: Record<string, string> = {
-  view_all_appointments: "See all appointments", manage_appointments: "Manage all bookings", cancel_bookings: "Cancel bookings", manage_staff_schedules: "Manage staff schedules",
+  view_all_appointments: "See all appointments", manage_appointments: "Manage all bookings", cancel_bookings: "Cancel bookings", manage_staff_schedules: "Manage employee schedules",
   approve_time_off: "Approve time off", view_customer_contact: "See customer contact details", view_operational_analytics: "See operational analytics", view_financials: "See revenue & financials",
-  manage_services: "Manage services & prices", manage_portfolio: "Manage portfolio", manage_business_settings: "Manage business settings", manage_staff: "Manage staff & invitations", mark_appointments: "Mark arrived / completed / no-show",
+  manage_services: "Manage services & prices", manage_portfolio: "Manage portfolio", manage_business_settings: "Manage business settings", manage_staff: "Manage employees & invitations", mark_appointments: "Mark arrived / completed / no-show",
 };
 const btn = "h-9 border border-line px-3 text-sm hover:border-ink disabled:opacity-50";
 const field = "h-10 w-full border border-line bg-paper px-3 text-sm outline-none focus:border-ink";
@@ -35,7 +35,7 @@ export function InviteForm({ businessId, isOwner }: { businessId: string; isOwne
         <input className={field} placeholder="Full name" value={name} onChange={(e) => setName(e.target.value)} required />
         <input className={field} type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <input className={field} placeholder="Mobile (e.g. 0917 123 4567)" value={phone} onChange={(e) => setPhone(e.target.value)} />
-        <select className={field} value={role} onChange={(e) => setRole(e.target.value as "manager" | "staff")}><option value="staff">Staff</option>{isOwner && <option value="manager">Manager</option>}</select>
+        <select className={field} value={role} onChange={(e) => setRole(e.target.value as "manager" | "staff")}><option value="staff">Employee</option>{isOwner && <option value="manager">Manager</option>}</select>
       </div>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={prof} onChange={(e) => setProf(e.target.checked)} />Bookable professional (appears in the customer booking flow)</label>
       <div><p className="eyebrow mb-2">Extra permissions</p><Perms value={perms} onChange={setPerms} /></div>
@@ -63,7 +63,7 @@ export function AccessEditor({ businessId, m }: { businessId: string; m: Member 
   if (!open) return <button className={btn} onClick={() => setOpen(true)}>Edit access</button>;
   return (
     <div className="mt-3 w-full space-y-3 border-t border-line pt-3">
-      <select className={`${field} max-w-48`} value={role} onChange={(e) => setRole(e.target.value as "manager" | "staff")}><option value="staff">Staff</option><option value="manager">Manager</option></select>
+      <select className={`${field} max-w-48`} value={role} onChange={(e) => setRole(e.target.value as "manager" | "staff")}><option value="staff">Employee</option><option value="manager">Manager</option></select>
       <Perms value={perms} onChange={setPerms} />
       {msg?.error && <p role="alert" className="text-sm text-danger">{msg.error}</p>}{msg?.ok && <p className="text-sm text-sage">{msg.ok}</p>}
       <div className="flex gap-2"><button className={`${btn} bg-ink text-ivory`} disabled={p} onClick={() => start(async () => { const r = await setMemberAccess(businessId, m.user_id, role, perms); setMsg(r.error ? { error: r.error } : { ok: "Saved. They've been notified." }); })}>Save access</button>

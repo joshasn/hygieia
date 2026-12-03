@@ -59,7 +59,7 @@ function StaffProfile() {
 
   return (
     <Page>
-      <PageTitle title="My profile" subtitle={`${ws.name} · Staff member`} />
+      <PageTitle title="My profile" subtitle={`${ws.name} · Employee`} />
       <Text style={{ fontSize: 13, color: c.stone, marginBottom: sp.md }}>Your access is limited to your own schedule and appointments.</Text>
       {msg && <Notice kind={msg.kind === "error" ? "error" : "info"}>{msg.text}</Notice>}
 

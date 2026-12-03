@@ -27,7 +27,7 @@ export default function TimeOffReview() {
       <Text style={{ color: c.stone, marginVertical: 10 }}>Approved time off immediately removes that person&apos;s bookable slots.</Text>
       {q.loading && !q.data ? <ActivityIndicator /> : pending.length === 0 ? <Notice>No requests waiting.</Notice> : pending.map((r) => (
         <View key={r.id} style={{ borderWidth: 1, borderColor: c.ink, backgroundColor: c.paper, padding: 14, marginBottom: 10 }}>
-          <Text style={{ fontSize: 16 }}>{r.staff?.display_name ?? "Staff"}</Text>
+          <Text style={{ fontSize: 16 }}>{r.staff?.display_name ?? "Employee"}</Text>
           <Text style={{ color: c.stone, marginTop: 2 }}>{range(r.starts_at, r.ends_at)}</Text>
           {r.reason ? <Text style={{ marginTop: 4 }}>“{r.reason}”</Text> : null}
           <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}><Button title="Approve" onPress={() => decide(r.id, true)} /><Button title="Reject" variant="secondary" onPress={() => decide(r.id, false)} /></View>

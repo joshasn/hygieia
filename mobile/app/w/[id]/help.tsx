@@ -6,8 +6,8 @@ import { c } from "../../../src/theme";
 
 const TIPS = [
   ["How do bookings get confirmed?", "Customers book open times and get an instant confirmation. If a deposit is required, the booking is confirmed once the payment is verified."],
-  ["Who can see what?", "Owners and managers see the whole business. Staff see only their own schedule and appointments."],
-  ["How do I change someone's access?", "Open Staff, choose Manage on their card, then adjust role, permissions and services."],
+  ["Who can see what?", "Owners and managers see the whole business. Employees see only their own schedule and appointments."],
+  ["How do I change someone's access?", "Open Employees, choose Manage on their card, then adjust role, permissions and services."],
   ["A customer can't find a time", "Check business hours, the professional's schedule, blocked dates and the minimum booking notice in Settings."],
 ];
 export default function Help() {

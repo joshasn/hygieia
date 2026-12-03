@@ -67,7 +67,7 @@ function MemberCard({ m, extra, upcoming, reload }: { m: TeamMember; extra?: { s
       </View>
       {open && <View style={{ padding: sp.lg, borderTopWidth: 1, borderColor: c.line }}>
         {!editable ? <Text style={{ color: c.stone }}>{m.role === "owner" ? "The owner has full access." : self ? "You can't change your own access." : "Only the owner can change a manager's access."}</Text> : <>
-          {ws.role === "owner" && <><Label>Role</Label><Chips options={[{ value: "staff", label: "Staff member" }, { value: "manager", label: "Manager" }]} value={role} onChange={(v) => setRole(v as "manager" | "staff")} /></>}
+          {ws.role === "owner" && <><Label>Role</Label><Chips options={[{ value: "staff", label: "Employee" }, { value: "manager", label: "Manager" }]} value={role} onChange={(v) => setRole(v as "manager" | "staff")} /></>}
           <Label>Extra permissions</Label>
           <Text style={{ fontSize: 12, color: c.stone, marginBottom: 6 }}>On top of the role&apos;s defaults. You can only grant what you hold. Billing and ownership are never grantable.</Text>
           {GRANTABLE.filter((p) => ws.permissions.includes(p)).map((p) => (
@@ -77,7 +77,7 @@ function MemberCard({ m, extra, upcoming, reload }: { m: TeamMember; extra?: { s
             <Chips multi options={(services.data ?? []).map((s) => ({ value: s.id, label: s.name }))} value={svcIds} onChange={(v) => setSvcIds((cur) => (cur ?? []).includes(v) ? (cur ?? []).filter((x) => x !== v) : [...(cur ?? []), v])} /></>}
           <View style={{ gap: sp.sm, marginTop: sp.md }}>
             <Button title="Save access" onPress={saveAccess} />
-            <Button title="Remove staff member" variant="danger" onPress={startRemoval} />
+            <Button title="Remove employee" variant="danger" onPress={startRemoval} />
           </View>
         </>}
       </View>}
@@ -118,7 +118,7 @@ export default function StaffScreen() {
 
   return (
     <Page>
-      <PageTitle title="Staff" subtitle="Everyone signs in with their own HYGIEIA account. No shared logins." right={<Button size="sm" icon={UserPlus} title="Invite" onPress={() => setShow(!show)} />} />
+      <PageTitle title="Employees" subtitle="Everyone signs in with their own HYGIEIA account. No shared logins." right={<Button size="sm" icon={UserPlus} title="Invite" onPress={() => setShow(!show)} />} />
       {msg && <Notice kind={msg.kind === "error" ? "error" : "info"}>{msg.text}</Notice>}
 
       {show && (
@@ -127,7 +127,7 @@ export default function StaffScreen() {
           <Input label="Full name" value={name} onChangeText={setName} autoCapitalize="words" />
           <Input label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
           <Input label="Mobile (optional)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="0917 123 4567" />
-          {ws.role === "owner" && <><Label>Role</Label><Chips options={[{ value: "staff", label: "Staff member" }, { value: "manager", label: "Manager" }]} value={role} onChange={(v) => setRole(v as "manager" | "staff")} /></>}
+          {ws.role === "owner" && <><Label>Role</Label><Chips options={[{ value: "staff", label: "Employee" }, { value: "manager", label: "Manager" }]} value={role} onChange={(v) => setRole(v as "manager" | "staff")} /></>}
           <View style={{ flexDirection: "row", alignItems: "center", marginVertical: sp.sm }}><Switch value={prof} onValueChange={setProf} /><Text style={{ marginLeft: 10, flex: 1, fontSize: 13 }}>Customers can book them</Text></View>
           {prof && (services.data ?? []).length > 0 && <><Label>Services they perform</Label><Chips multi options={(services.data ?? []).map((s) => ({ value: s.id, label: s.name }))} value={svc} onChange={(v) => setSvc((cur) => cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v])} /></>}
           <Label>Extra permissions (optional)</Label>

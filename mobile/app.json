@@ -18,6 +18,12 @@
         }
       ],
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "HYGIEIA uses your photos so you can add examples of your work to your business's inspiration gallery."
+        }
+      ],
+      [
         "expo-location",
         {
           "locationWhenInUsePermission": "HYGIEIA uses your location to show beauty businesses near you. It is never shared with businesses."

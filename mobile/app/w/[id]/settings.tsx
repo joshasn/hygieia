@@ -13,7 +13,7 @@ export default function SettingsScreen() {
   const [title, setTitle] = useState(""); const [body, setBody] = useState(""); const [msg, setMsg] = useState<{ ok: boolean; text: string }>();
   const items = [
     can("manage_business_settings") && { icon: ClipboardList, title: "Booking rules & deposits", sub: "Notice, cancellation, reschedule, deposits", seg: "rules" },
-    (can("manage_staff_schedules") || can("manage_business_settings")) && { icon: CalendarClock, title: "Staff schedules", sub: "Working hours and breaks", seg: "schedules" },
+    (can("manage_staff_schedules") || can("manage_business_settings")) && { icon: CalendarClock, title: "Employee schedules", sub: "Working hours and breaks", seg: "schedules" },
     (can("manage_business_settings") || can("manage_staff_schedules")) && { icon: Ban, title: "Blocked dates & holidays", sub: "Close the business or a professional", seg: "blocked" },
     can("approve_time_off") && { icon: CalendarOff, title: "Time-off requests", sub: "Approve or reject", seg: "time-off" },
   ].filter(Boolean) as { icon: typeof Ban; title: string; sub: string; seg: string }[];

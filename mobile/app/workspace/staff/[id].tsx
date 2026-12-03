@@ -20,7 +20,7 @@ export default function StaffScreen() {
   async function add() {
     if (!name.trim()) return;
     const { error } = await addStaffMember(String(id), name.trim());
-    if (error) setMsg({ kind: "error", text: error.message.includes("plan") ? error.message.replace(/^.*?:\s*/, "") : "Couldn't add the staff member." });
+    if (error) setMsg({ kind: "error", text: error.message.includes("plan") ? error.message.replace(/^.*?:\s*/, "") : "Couldn't add the employee." });
     else { setName(""); setMsg({ kind: "info", text: "Added." }); staff.reload(); }
   }
   async function openSchedule(sid: string) {
@@ -38,10 +38,10 @@ export default function StaffScreen() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
-      <Stack.Screen options={{ title: "Staff" }} />
+      <Stack.Screen options={{ title: "Employees" }} />
       <Eyebrow>Team</Eyebrow>
-      <Display size={28}>Staff & schedules</Display>
-      <Text style={{ color: c.stone, marginVertical: 12, lineHeight: 20 }}>With staff, customers can pick a professional and each person is booked separately. Without staff, the business itself is the one calendar.</Text>
+      <Display size={28}>Employees & schedules</Display>
+      <Text style={{ color: c.stone, marginVertical: 12, lineHeight: 20 }}>With employees, customers can pick a professional and each person is booked separately. Without employees, the business itself is the one calendar.</Text>
       {msg && <Notice kind={msg.kind === "error" ? "error" : "info"}>{msg.text}</Notice>}
       {staff.loading && !staff.data ? <ActivityIndicator /> : (staff.data ?? []).map((m) => (
         <View key={m.id} style={{ borderWidth: 1, borderColor: c.line, backgroundColor: c.paper, marginBottom: 10 }}>
@@ -57,7 +57,7 @@ export default function StaffScreen() {
           </View>}
         </View>))}
       <Input label="Add a team member" value={name} onChangeText={setName} autoCapitalize="words" placeholder="Name shown to customers" />
-      <Button title="Add staff member" onPress={add} />
+      <Button title="Add employee" onPress={add} />
       <Text style={{ fontSize: 12, color: c.stone, marginTop: 10 }}>How many people you can add depends on your plan.</Text>
     </ScrollView>
   );

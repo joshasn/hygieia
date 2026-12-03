@@ -23,7 +23,7 @@ export default async function StaffPage({ params }: { params: Promise<{ id: stri
   const approver = can("approve_time_off");
   return (
     <div>
-      <p className="eyebrow">Staff Management</p>
+      <p className="eyebrow">Employee Management</p>
       <h1 className="display text-3xl mt-2">Your team</h1>
       <p className="mt-1 text-sm text-stone">Roles and permissions are enforced by the database, not just this page. Removing someone with upcoming bookings always requires a decision for each booking.</p>
       {team.error && <p role="alert" className="mt-4 border border-danger/40 px-4 py-3 text-sm text-danger">You don&apos;t have permission to view the team.</p>}
@@ -60,7 +60,7 @@ export default async function StaffPage({ params }: { params: Promise<{ id: stri
         {requests.length === 0 && <li className="p-5 text-sm text-stone">No time-off requests.</li>}
         {requests.map((r) => (
           <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
-            <span><span className="font-medium">{r.staff?.display_name ?? "Staff"}</span> · {formatDateTimeManila(r.starts_at)} → {formatDateTimeManila(r.ends_at)}
+            <span><span className="font-medium">{r.staff?.display_name ?? "Employee"}</span> · {formatDateTimeManila(r.starts_at)} → {formatDateTimeManila(r.ends_at)}
               {r.reason && <span className="block text-xs text-stone">{r.reason}</span>}</span>
             {r.status === "pending" && approver ? <TimeOffRow businessId={id} id={r.id} /> : <span className="text-xs uppercase tracking-wider text-stone">{r.status}</span>}
           </li>))}

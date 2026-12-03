@@ -68,7 +68,7 @@ export default function CalendarTab() {
         <Button title="Today" size="sm" variant="secondary" onPress={() => setAnchor(manilaDate(0))} />
       </View>
 
-      {!isStaffMode && (staff.data ?? []).length > 1 && <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: sp.sm, marginTop: sp.md }}><FilterChip label="All staff" active={staffFilter === "all"} onPress={() => setStaffFilter("all")} />{(staff.data ?? []).map((m) => <FilterChip key={m.id} label={m.display_name} active={staffFilter === m.id} onPress={() => setStaffFilter(m.id)} />)}</View>}
+      {!isStaffMode && (staff.data ?? []).length > 1 && <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: sp.sm, marginTop: sp.md }}><FilterChip label="All employees" active={staffFilter === "all"} onPress={() => setStaffFilter("all")} />{(staff.data ?? []).map((m) => <FilterChip key={m.id} label={m.display_name} active={staffFilter === m.id} onPress={() => setStaffFilter(m.id)} />)}</View>}
       <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: sp.sm, marginTop: sp.md }}>{STATUS_FILTERS.map((f) => <FilterChip key={f.v} label={f.l} active={statusFilter === f.v} onPress={() => setStatusFilter(f.v)} />)}</View>
 
       <View style={{ marginTop: sp.lg }}>

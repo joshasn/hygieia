@@ -37,7 +37,7 @@ export default function Invite() {
       {!inv ? <><Display size={28}>Invitation not found</Display><Notice>It may have expired, been withdrawn, or was sent to a different email address than the one you&apos;re signed in with.</Notice></> : <>
         <Eyebrow>You&apos;re invited</Eyebrow>
         <Display size={32}>{inv.business_name}</Display>
-        <Text style={{ color: c.stone, marginVertical: 12, lineHeight: 21 }}>Join as {inv.role === "manager" ? "a manager" : "a staff member"}. You keep your own account — your personal bookings stay private and separate.</Text>
+        <Text style={{ color: c.stone, marginVertical: 12, lineHeight: 21 }}>Join as {inv.role === "manager" ? "a manager" : "an employee"}. You keep your own account — your personal bookings stay private and separate.</Text>
         {error && <Notice kind="error">{error}</Notice>}
         <Button title={busy ? "Joining…" : "Accept invitation"} onPress={accept} disabled={busy} />
       </>}
