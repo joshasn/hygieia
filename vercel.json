@@ -1,23 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "services": {
-    "app": {
-      "root": ".",
-      "framework": "nextjs"
-    },
-    "ai-service": {
-      "root": "ai-service",
-      "framework": "fastapi"
-    }
-  },
-  "rewrites": [
-    {
-      "source": "/ai/(.*)",
-      "destination": { "service": "ai-service" }
-    },
-    {
-      "source": "/(.*)",
-      "destination": { "service": "app" }
-    }
-  ]
+    "app": { "root": ".", "framework": "nextjs" }
+  }
 }

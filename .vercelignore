@@ -1,9 +1,6 @@
-# Not part of any Vercel service
-mobile
-supabase
-docs
-ai-service/.venv
-ai-service/.cache
-ai-service/tests
-ai-service/.env
-**/__pycache__
+# Not part of the web app. Patterns are anchored with a leading slash so they only match the repo root
+# (an unanchored "supabase" would also remove src/utils/supabase).
+/mobile
+/supabase
+/docs
+/ai-service
