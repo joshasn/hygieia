@@ -97,3 +97,37 @@ export async function detachBookingReference(id: string): Promise<boolean> {
   const { error } = await supabase.rpc("detach_booking_reference", { p_id: id });
   return !error;
 }
+
+/** Engagement events. Fire-and-forget: analytics must never slow down or break browsing. Only signed-in customers are recorded (server-side). */
+export type EventType = "view" | "share" | "service_click" | "profile_click" | "search_appearance";
+export function recordEvents(posts: string[], type: EventType) {
+  const ids = [...new Set(posts)].slice(0, 50);
+  if (!ids.length) return;
+  supabase.rpc("record_inspiration_events", { p_posts: ids, p_type: type }).then(() => {}, () => {});
+}
+
+export const REPORT_REASONS: { key: string; label: string }[] = [
+  { key: "not_the_business_work", label: "Not this business's own work" },
+  { key: "misleading", label: "Misleading" },
+  { key: "inappropriate", label: "Inappropriate content" },
+  { key: "no_consent", label: "Shows someone without consent" },
+  { key: "copyright", label: "Copyright" },
+  { key: "other", label: "Something else" },
+];
+/** Returns an error message, or null when the report was sent. */
+export async function reportPost(post: string, reason: string, details?: string): Promise<string | null> {
+  const { error } = await supabase.rpc("report_post", { p_post: post, p_reason: reason, p_details: details?.trim() || null });
+  return error ? error.message.replace(/^.*?(Sign in|Choose|Post not|You can|Too many)/, "$1") : null;
+}
+
+export type PostStats = {
+  post_id: string; title: string | null; status: string; image_url: string; views: number; unique_viewers: number; saves: number; shares: number;
+  service_clicks: number; profile_clicks: number; search_appearances: number; bookings_started: number; bookings_confirmed: number;
+};
+export async function fetchPostAnalytics(business: string, days = 30): Promise<PostStats[]> {
+  const { data, error } = await supabase.rpc("post_analytics", { p_business: business, p_days: days });
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as Record<string, unknown>[]).map((r) => ({ ...r, views: Number(r.views), unique_viewers: Number(r.unique_viewers), saves: Number(r.saves), shares: Number(r.shares),
+    service_clicks: Number(r.service_clicks), profile_clicks: Number(r.profile_clicks), search_appearances: Number(r.search_appearances),
+    bookings_started: Number(r.bookings_started), bookings_confirmed: Number(r.bookings_confirmed) })) as PostStats[];
+}

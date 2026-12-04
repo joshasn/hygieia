@@ -13,7 +13,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     <div className="min-h-screen">
       <header className="border-b border-line bg-paper">
         <div className="container-x flex h-16 items-center justify-between">
-          <div className="flex items-center gap-6"><Link href="/admin/applications"><Wordmark className="!text-lg" /></Link><span className="eyebrow">Admin console</span></div>
+          <div className="flex items-center gap-6"><Link href="/admin/applications"><Wordmark className="!text-lg" /></Link><span className="eyebrow">Admin console</span><Link href="/admin/applications" className="text-sm">Applications</Link><Link href="/admin/reports" className="text-sm">Reports</Link></div>
           <div className="flex items-center gap-4 text-sm">
             <span className="text-stone">{user.email} · {isSuper ? "admin" : "reviewer"}</span>
             <form action={adminLogout}><button className="underline underline-offset-4">Sign out</button></form>

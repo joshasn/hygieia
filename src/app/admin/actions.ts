@@ -42,3 +42,14 @@ export async function decide(formData: FormData) {
   const q = error ? `?error=${encodeURIComponent(error.message)}` : "?done=1";
   redirect(`/admin/applications/${id}${q}`);
 }
+
+/** Take down / dismiss / restore a reported portfolio post. The database function re-checks admin rights and records the action. */
+export async function moderatePost(formData: FormData) {
+  const post = String(formData.get("post") ?? "");
+  const action = String(formData.get("action") ?? "");
+  const note = String(formData.get("note") ?? "").trim();
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("moderate_post", { p_post: post, p_action: action, p_note: note || null });
+  revalidatePath("/admin/reports");
+  redirect(error ? `/admin/reports?error=${encodeURIComponent(error.message)}` : "/admin/reports?done=1");
+}

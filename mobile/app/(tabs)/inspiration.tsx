@@ -8,7 +8,7 @@ import { useAuth } from "../../src/lib/auth";
 import { SaveSheet } from "../../src/components/SaveSheet";
 import { savedPostIds } from "../../src/lib/boards";
 import * as ImagePicker from "expo-image-picker";
-import { NearMe, PAGE_SIZE, Post, Topic, browsePosts, fetchTopics, searchByImage, searchByText, visualSearchEnabled } from "../../src/lib/inspiration-browse";
+import { NearMe, PAGE_SIZE, Post, Topic, browsePosts, fetchTopics, recordEvents, searchByImage, searchByText, visualSearchEnabled } from "../../src/lib/inspiration-browse";
 import { PH_AREAS, getCurrentPosition } from "../../src/lib/location";
 import { c, serif } from "../../src/theme";
 
@@ -96,6 +96,7 @@ export default function Inspiration() {
     try {
       const rows = await browsePosts({ q, category, offset });
       if (g !== gen.current) return;
+      recordEvents(rows.map((r) => r.id), "search_appearance");
       setPosts((prev) => (reset ? rows : [...prev, ...rows])); if (rows.length < PAGE_SIZE) setDone(true);
     } catch (e: any) { if (g === gen.current) setErr(e?.message ?? "Couldn't load inspiration."); }
     finally { if (g === gen.current) { setLoading(false); setMore(false); } busy.current = false; }

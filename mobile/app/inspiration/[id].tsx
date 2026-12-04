@@ -1,12 +1,12 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "../../src/lib/auth";
 import { SaveSheet } from "../../src/components/SaveSheet";
 import { ActivityIndicator, Dimensions, Image, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button, Display, Eyebrow, Notice } from "../../src/components/ui";
 import { useAsync } from "../../src/lib/hooks";
-import { Post, browsePosts, fetchPost, pesos, similarPosts } from "../../src/lib/inspiration-browse";
+import { Post, REPORT_REASONS, browsePosts, fetchPost, pesos, recordEvents, reportPost, similarPosts } from "../../src/lib/inspiration-browse";
 import { c, serif } from "../../src/theme";
 
 const W = Dimensions.get("window").width;
@@ -45,6 +45,13 @@ export default function InspirationDetail() {
   }, [id]);
   const open = (p: Post) => router.push({ pathname: "/inspiration/[id]", params: { id: p.id } });
   const d = q.data;
+  const [reporting, setReporting] = useState(false), [reportMsg, setReportMsg] = useState<string>();
+  useEffect(() => { if (d?.post.id) recordEvents([d.post.id], "view"); }, [d?.post.id]);
+  async function sendReport(reason: string) {
+    if (!d) return;
+    const err = await reportPost(d.post.id, reason);
+    setReportMsg(err ?? "Thanks. We'll review this post."); setReporting(false);
+  }
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.ivory }} edges={["bottom"]}>
@@ -80,11 +87,21 @@ export default function InspirationDetail() {
             <View style={{ marginTop: 16, gap: 10 }}>
               <Button title="Save to a board" variant="secondary" onPress={() => (session ? setSaving(true) : router.push("/login"))} />
               {d.post.service_name
-                ? <Button title="Book this style" onPress={() => router.push({ pathname: "/book/[slug]", params: { slug: d.post.business_slug, post: d.post.id, service: d.post.service_id ?? "" } })} />
+                ? <Button title="Book this style" onPress={() => { recordEvents([d.post.id], "service_click"); router.push({ pathname: "/book/[slug]", params: { slug: d.post.business_slug, post: d.post.id, service: d.post.service_id ?? "" } }); }} />
                 : <Button title="Browse this business's services" onPress={() => router.push({ pathname: "/b/[slug]", params: { slug: d.post.business_slug } })} />}
-              <Button title="View business" variant="secondary" onPress={() => router.push({ pathname: "/b/[slug]", params: { slug: d.post.business_slug } })} />
+              <Button title="View business" variant="secondary" onPress={() => { recordEvents([d.post.id], "profile_click"); router.push({ pathname: "/b/[slug]", params: { slug: d.post.business_slug } }); }} />
             </View>
             <Text style={{ color: c.stone, fontSize: 12, marginTop: 12, lineHeight: 17 }}>Shown as an example of this business's published work. Results vary by client; the business can't guarantee an exact reproduction.</Text>
+
+            <View style={{ marginTop: 10 }}>
+              {reportMsg ? <Notice>{reportMsg}</Notice> : reporting ? (
+                <View>
+                  <Text style={{ fontSize: 12, color: c.stone, marginBottom: 6 }}>What's wrong with this post? The business won't see who reported it.</Text>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                    {REPORT_REASONS.map((r) => <Pressable key={r.key} onPress={() => (session ? sendReport(r.key) : router.push("/login"))} style={{ borderWidth: 1, borderColor: c.line, paddingHorizontal: 12, minHeight: 36, justifyContent: "center" }}><Text style={{ fontSize: 13 }}>{r.label}</Text></Pressable>)}
+                  </View>
+                </View>) : <Pressable onPress={() => setReporting(true)}><Text style={{ fontSize: 12, color: c.stone, textDecorationLine: "underline" }}>Report this post</Text></Pressable>}
+            </View>
 
             <Strip title={`More from ${d.post.business_name}`} posts={d.same} onOpen={open} />
             <Strip title={d.visual ? "Similar styles (by look) from other businesses" : "More in this category from other businesses"} posts={d.similar} onOpen={open} />

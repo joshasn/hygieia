@@ -7,6 +7,7 @@ import { Chips, Label } from "../../../src/components/forms";
 import {
   addCategory, deleteCategory, deleteMedia, deleteStyle, fetchInspiration, savePostDetails, saveStyle, setPostStatus, setStylePublished, uploadInspirationImage, type InspCategory, type InspMedia, type InspStyle, type Platform,
 } from "../../../src/lib/inspiration";
+import { PostInsights } from "../../../src/components/PostInsights";
 import { useAsync } from "../../../src/lib/hooks";
 import { fetchPending, reviewMine, type Pending } from "../../../src/lib/portfolio";
 import { useWorkspace } from "../../../src/lib/workspace-context";
@@ -164,7 +165,9 @@ export default function InspirationGallery() {
       <PageTitle title="Inspiration Gallery" subtitle="Show only work you genuinely offer" />
       <Notice>Customers can only see what you publish here, and a style can only be linked to your own services.</Notice>
 
-      <SectionLabel>Awaiting approval ({pend.data?.length ?? 0})</SectionLabel>
+      <PostInsights businessId={bid} />
+
+      <View style={{ marginTop: sp.lg }}><SectionLabel>Awaiting approval ({pend.data?.length ?? 0})</SectionLabel></View>
       <Queue items={pend.data ?? []} reload={() => { pend.reload(); q.reload(); }} />
 
       <View style={{ marginTop: sp.lg }}><SectionLabel>Categories</SectionLabel></View>
