@@ -42,3 +42,42 @@ def test_database_error_is_not_leaked():
     with pytest.raises(EmbeddingError) as e:
         search.run_search(P, [0.0] * 512, client=c)
     assert "secret" not in str(e.value) and e.value.status == 502
+
+
+# ---- "Find this look near me" -------------------------------------------------------------------------------------
+def _body(cap):
+    import json; return json.loads(cap[0].content)
+
+
+def test_near_me_uses_the_near_function_with_a_rounded_position():
+    cap = []
+    search.run_search(P, [0.0] * 512, lat=14.55478, lng=121.02441, radius_km=8, category="nails", client=mock(cap))
+    assert str(cap[0].url).endswith("/rpc/search_inspiration_near")
+    b = _body(cap)
+    assert b["p_lat"] == 14.55 and b["p_lng"] == 121.02 and b["p_radius_km"] == 8.0 and b["p_category"] == "nails"
+    assert "p_business" not in b and "p_staff" not in b
+
+
+def test_without_a_position_the_normal_search_is_used():
+    cap = []
+    search.run_search(P, [0.0] * 512, client=mock(cap))
+    assert str(cap[0].url).endswith("/rpc/search_inspiration_by_embedding") and "p_lat" not in _body(cap)
+
+
+def test_near_me_radius_defaults_and_is_clamped():
+    for given, want in [(None, 10.0), (0, 1.0), (-5, 1.0), (9999, 50.0)]:
+        cap = []; search.run_search(P, [0.0] * 512, lat=14.5, lng=121.0, radius_km=given, client=mock(cap)); assert _body(cap)["p_radius_km"] == want
+
+
+@pytest.mark.parametrize("kw", [{"lat": 200, "lng": 121}, {"lat": 14.5, "lng": 400}, {"lat": 14.5}, {"lng": 121.0}, {"lat": "x", "lng": 1}, {"lat": float("nan"), "lng": 1}])
+def test_near_me_rejects_bad_positions(kw):
+    with pytest.raises(EmbeddingError):
+        search.run_search(P, [0.0] * 512, client=mock([]), **kw)
+
+
+def test_position_is_never_logged(caplog):
+    import logging
+    caplog.set_level(logging.DEBUG)
+    search.run_search(P, [0.0] * 512, lat=14.5547, lng=121.0244, client=mock([]))
+    text = " ".join(r.getMessage() for r in caplog.records)
+    assert "14.55" not in text and "121.02" not in text

@@ -61,8 +61,11 @@ Port 8000 may be taken by other tools; use any free port. Or run the worker on i
 | Endpoint | Auth | Notes |
 |---|---|---|
 | `GET /health` | none | `{ "ok": true }` once the model is loaded. |
-| `POST /search/text` | signed-in user | JSON `{text, business?, staff?, category?, service?, limit?}` |
-| `POST /search/image` | signed-in user | multipart `file` + optional `business, staff, category, service, limit`. The photo is embedded in memory and discarded. |
+| `POST /search/text` | signed-in user | JSON `{text, business?, staff?, category?, service?, limit?, lat?, lng?, radius_km?}` |
+| `POST /search/image` | signed-in user | multipart `file` + optional `business, staff, category, service, limit, lat, lng, radius_km`. The photo is embedded in memory and discarded. |
+
+**Near me.** Send `lat` and `lng` (both, in the body, never the URL) to rank only work from businesses within `radius_km` (1–50, default 10). The position is rounded to 2 decimals (about 1 km), used for that request only, and never stored or logged. Results carry a coarse `distance_km` (rounded up to whole km); `business` and `staff` filters do not apply to near-me. Only businesses with an exact or approximate public pin appear. See `docs/NEAR_ME_PLAN.md`.
+
 | `POST /embed/text`, `POST /embed/image` | `X-Internal-Key` | Returns the raw vector. Server-to-server only. |
 
 Send `Authorization: Bearer <Supabase access token>`; the service validates it with Supabase Auth (cached 60 s). The publishable key itself is rejected.

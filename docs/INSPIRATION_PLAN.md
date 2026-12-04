@@ -36,7 +36,7 @@ Status: proposal. Nothing below has been built yet except what is listed under "
 | 4 | Business portfolio management upgrades (status, staff, service link, rights confirmation, dashboard counts) | permission tests per role |
 | 5 | Staff submissions + approval queue + notifications | staff cannot publish; history recorded |
 | 6 | Embeddings + similar-style search (needs provider key) | isolation + draft-exclusion tests |
-| 7 | Find This Look Near Me (manual or permitted location; coarse distance only) | no precise location stored/exposed |
+| 7 | Find This Look Near Me (manual or permitted location; coarse distance only) **(built: see `NEAR_ME_PLAN.md`)** | no precise location stored/exposed |
 | 8 | Booking integration (`booking_references`) | double-booking / failed payment tests |
 | 9 | Analytics + moderation/admin + reporting | counts reconcile with raw events |
 

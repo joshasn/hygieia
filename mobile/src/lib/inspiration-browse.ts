@@ -8,6 +8,8 @@ export type Post = {
   category_slug: string | null; category_name: string | null; parent_category_name: string | null; style_name: string | null;
   service_id: string | null; service_name: string | null; service_price_minor: number | null; service_duration_minutes: number | null;
   staff_name: string | null; source: "business_portfolio";
+  /** Only set by "near me" searches: whole kilometres, rounded up. Business coordinates are never sent to the app. */
+  distance_km?: number | null;
 };
 export const PAGE_SIZE = 24;
 
@@ -38,7 +40,11 @@ export const pesos = (minor: number) => `₱${(minor / 100).toLocaleString("en-P
 export type VisualPost = Post & { similarity: number };
 const AI_URL = (process.env.EXPO_PUBLIC_AI_URL ?? "").replace(/\/$/, "");
 export const visualSearchEnabled = AI_URL.length > 0;
-type Filters = { business?: string; staff?: string; category?: string | null; service?: string; limit?: number };
+/** The customer's position for one search. It is rounded here (about 1 km) and again in the database, and is never stored. */
+export type NearMe = { lat: number; lng: number; radiusKm: number };
+type Filters = { business?: string; staff?: string; category?: string | null; service?: string; limit?: number; near?: NearMe | null };
+const coarse = (n: number) => Math.round(n * 100) / 100;
+const nearFields = (n?: NearMe | null) => (n ? { lat: coarse(n.lat), lng: coarse(n.lng), radius_km: n.radiusKm } : {});
 
 async function aiCall(path: string, init: RequestInit): Promise<VisualPost[]> {
   if (!AI_URL) throw new Error("Visual search isn't set up yet.");
@@ -51,12 +57,12 @@ async function aiCall(path: string, init: RequestInit): Promise<VisualPost[]> {
   return (j.results ?? []) as VisualPost[];
 }
 export const searchByText = (text: string, f: Filters = {}) =>
-  aiCall("/search/text", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, ...f, limit: f.limit ?? 30 }) });
+  aiCall("/search/text", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, business: f.business, staff: f.staff, category: f.category, service: f.service, limit: f.limit ?? 30, ...nearFields(f.near) }) });
 /** The photo is sent only to be embedded; the service does not store it. */
 export function searchByImage(file: { uri: string; mimeType?: string | null; fileName?: string | null }, f: Filters = {}) {
   const fd = new FormData();
   fd.append("file", { uri: file.uri, name: file.fileName ?? "query.jpg", type: file.mimeType ?? "image/jpeg" } as any);
-  for (const [k, v] of Object.entries({ business: f.business, staff: f.staff, category: f.category, service: f.service, limit: f.limit ?? 30 })) if (v != null && v !== "") fd.append(k, String(v));
+  for (const [k, v] of Object.entries({ business: f.business, staff: f.staff, category: f.category, service: f.service, limit: f.limit ?? 30, ...nearFields(f.near) })) if (v != null && v !== "") fd.append(k, String(v));
   return aiCall("/search/image", { method: "POST", body: fd });
 }
 

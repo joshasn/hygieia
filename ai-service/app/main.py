@@ -96,22 +96,29 @@ class TextSearch(BaseModel):
     category: Optional[str] = None
     service: Optional[str] = None
     limit: int = 30
+    # Optional "near me": the position is used for this request only (rounded, never stored or logged).
+    lat: Optional[float] = None
+    lng: Optional[float] = None
+    radius_km: Optional[float] = None
 
 
 @router.post("/search/text", dependencies=[Depends(text_user), Depends(shed_load)])
 def search_text(b: TextSearch):
     p = provider()
-    rows = run_search(p, p.embed_text(b.text), business=b.business, staff=b.staff, category=b.category, service=b.service, limit=b.limit)
+    rows = run_search(p, p.embed_text(b.text), business=b.business, staff=b.staff, category=b.category, service=b.service, limit=b.limit,
+                     lat=b.lat, lng=b.lng, radius_km=b.radius_km)
     return {"results": rows}
 
 
 @router.post("/search/image", dependencies=[Depends(image_user), Depends(shed_load)])
 def search_image(file: UploadFile = File(...), business: Optional[str] = Form(None), staff: Optional[str] = Form(None),
-                       category: Optional[str] = Form(None), service: Optional[str] = Form(None), limit: int = Form(30)):
+                       category: Optional[str] = Form(None), service: Optional[str] = Form(None), limit: int = Form(30),
+                 lat: Optional[float] = Form(None), lng: Optional[float] = Form(None), radius_km: Optional[float] = Form(None)):
     """The customer's photo is embedded in memory and discarded; nothing is stored or logged."""
     p = provider()
     data = file.file.read(config.MAX_IMAGE_BYTES + 1)
-    rows = run_search(p, p.embed_image(data), business=business, staff=staff, category=category, service=service, limit=limit)
+    rows = run_search(p, p.embed_image(data), business=business, staff=staff, category=category, service=service, limit=limit,
+                      lat=lat, lng=lng, radius_km=radius_km)
     return {"results": rows}
 
 
