@@ -37,7 +37,7 @@ Status: proposal. Nothing below has been built yet except what is listed under "
 | 5 | Staff submissions + approval queue + notifications | staff cannot publish; history recorded |
 | 6 | Embeddings + similar-style search (needs provider key) | isolation + draft-exclusion tests |
 | 7 | Find This Look Near Me (manual or permitted location; coarse distance only) **(built: see `NEAR_ME_PLAN.md`)** | no precise location stored/exposed |
-| 8 | Booking integration (`booking_references`) | double-booking / failed payment tests |
+| 8 | Booking integration (`booking_references`) **(built: see `BOOKING_REFERENCES_PLAN.md`; 47 SQL checks pass)** | double-booking / failed payment tests |
 | 9 | Analytics + moderation/admin + reporting | counts reconcile with raw events |
 
 ## 4. Decisions needed from you before Phase 6

@@ -80,7 +80,7 @@ export default function InspirationDetail() {
             <View style={{ marginTop: 16, gap: 10 }}>
               <Button title="Save to a board" variant="secondary" onPress={() => (session ? setSaving(true) : router.push("/login"))} />
               {d.post.service_name
-                ? <Button title="Book this style" onPress={() => router.push({ pathname: "/book/[slug]", params: { slug: d.post.business_slug } })} />
+                ? <Button title="Book this style" onPress={() => router.push({ pathname: "/book/[slug]", params: { slug: d.post.business_slug, post: d.post.id, service: d.post.service_id ?? "" } })} />
                 : <Button title="Browse this business's services" onPress={() => router.push({ pathname: "/b/[slug]", params: { slug: d.post.business_slug } })} />}
               <Button title="View business" variant="secondary" onPress={() => router.push({ pathname: "/b/[slug]", params: { slug: d.post.business_slug } })} />
             </View>

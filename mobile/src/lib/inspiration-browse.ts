@@ -72,3 +72,28 @@ export async function similarPosts(id: string, limit = 12): Promise<VisualPost[]
   if (error) throw new Error(error.message);
   return (data ?? []) as VisualPost[];
 }
+
+/** Booking references: a look the customer attached to a booking, shared with that business only. Written AFTER the booking exists, so a failed or conflicting booking never leaves one behind. */
+export type BookingRef = {
+  id: string; post_id: string | null; reference_id: string | null; image_url: string | null; title: string | null; business_name: string | null; business_slug: string | null;
+  post_available: boolean | null; reference_path: string | null; reference_title: string | null; created_at: string; url?: string | null;
+};
+/** Best effort: returns the number attached (0 on any failure; the booking itself is never affected). */
+export async function attachBookingReferences(appointmentId: string, posts: string[], references: string[]): Promise<number> {
+  if (!posts.length && !references.length) return 0;
+  const { data, error } = await supabase.rpc("attach_booking_references", { p_appointment: appointmentId, p_posts: posts, p_references: references });
+  return error ? 0 : Number(data ?? 0);
+}
+export async function fetchBookingReferences(appointmentId: string): Promise<BookingRef[]> {
+  const { data, error } = await supabase.rpc("get_booking_references", { p_appointment: appointmentId });
+  if (error) return [];
+  const rows = (data ?? []) as BookingRef[];
+  const paths = rows.map((r) => r.reference_path).filter((p): p is string => !!p);
+  const s = paths.length ? await supabase.storage.from("customer-references").createSignedUrls(paths, 3600) : { data: [] as { path: string | null; signedUrl: string }[] };
+  const m = new Map((s.data ?? []).map((x) => [x.path, x.signedUrl]));
+  return rows.map((r) => ({ ...r, url: r.reference_path ? m.get(r.reference_path) ?? null : r.image_url }));
+}
+export async function detachBookingReference(id: string): Promise<boolean> {
+  const { error } = await supabase.rpc("detach_booking_reference", { p_id: id });
+  return !error;
+}

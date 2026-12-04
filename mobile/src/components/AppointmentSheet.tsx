@@ -5,6 +5,7 @@ import { Alert, Linking, Modal, Pressable, ScrollView, Text, TextInput, View } f
 import { Badge, Button, Divider, Icon, Notice, StatusBadge, radius, sp } from "./biz";
 import { formatManilaDateTime, formatPHP } from "../config/locale";
 import { addInternalNote, cancelBooking, fetchInternalNotes, fetchStaff, markAppointment, reassignAppointment, requestAppointmentChange, type BizAppointment } from "../lib/data";
+import { BookingReferences } from "./BookingReferences";
 import { useAsync } from "../lib/hooks";
 import { useWorkspace } from "../lib/workspace-context";
 import { c } from "../theme";
@@ -56,6 +57,7 @@ export function AppointmentSheet({ appt, onClose, onChanged }: { appt: BizAppoin
             <Field k="Payment" v={`${PAYMENT_TEXT[appt.payment_status] ?? appt.payment_status}${appt.paid_minor > 0 ? ` · ${formatPHP(appt.paid_minor)}` : ""}`} />
           </> : <Field k="Payment" v={PAYMENT_TEXT[appt.payment_status] ?? appt.payment_status} />}
           {appt.notes ? <Notice>{`Customer note: ${appt.notes}`}</Notice> : null}
+          <BookingReferences appointmentId={appt.id} />
           {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
 
           {confirmed && canMark && (<>

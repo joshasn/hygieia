@@ -6,6 +6,7 @@ import { Button, Display, Eyebrow, Notice } from "../../src/components/ui";
 import { formatManilaDateTime, formatPHP } from "../../src/config/locale";
 import { BusinessAvatar, STATUS_LABEL as CARD_LABEL, paymentSummary } from "../../src/components/BookingCard";
 import { cancelBooking, fetchBooking, fetchBookingLocation, fetchBookingSettings, startCheckout, type BookingStatus } from "../../src/lib/data";
+import { BookingReferences } from "../../src/components/BookingReferences";
 import { useAsync, useRealtime } from "../../src/lib/hooks";
 import { c } from "../../src/theme";
 
@@ -95,6 +96,7 @@ export default function BookingScreen() {
           <View key={k} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 8, borderBottomWidth: 1, borderColor: c.line }}>
             <Text style={{ color: c.stone }}>{k}</Text><Text style={{ flex: 1, textAlign: "right", fontWeight: k === "Booking reference" ? "700" : "400" }} selectable>{v || "—"}</Text></View>))}
       </View>
+      <BookingReferences appointmentId={b.id} mine />
       {b.refund_due_minor > 0 && <Notice>A refund of {formatPHP(b.refund_due_minor)} is being processed.</Notice>}
 
       {(b.business?.phone || b.business?.email) && (

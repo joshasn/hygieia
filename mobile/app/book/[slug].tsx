@@ -1,6 +1,6 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, Image, Linking, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { Button, Display, Eyebrow, Notice } from "../../src/components/ui";
 import { formatManilaDay, formatPHP, manilaDate } from "../../src/config/locale";
 import { useAuth } from "../../src/lib/auth";
@@ -8,6 +8,8 @@ import {
   BOOKING_REASONS, cancelBooking, createBooking, fetchAvailableSlots, fetchBookingSettings, fetchBusiness, fetchServiceStaff, fetchStaff, startCheckout, type Slot, type Service,
 } from "../../src/lib/data";
 import { useAsync } from "../../src/lib/hooks";
+import { attachBookingReferences, fetchPost } from "../../src/lib/inspiration-browse";
+import { listReferences } from "../../src/lib/boards";
 import { c } from "../../src/theme";
 
 const hm = (iso: string) => { const d = new Date(new Date(iso).getTime() + 8 * 3600000); const h = d.getUTCHours(), m = d.getUTCMinutes(); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`; };
@@ -22,7 +24,7 @@ function depositFor(price: number, s: { deposit_type: string; deposit_value: num
 }
 
 export default function Book() {
-  const { slug } = useLocalSearchParams<{ slug: string }>();
+  const { slug, post: postParam, service: serviceParam } = useLocalSearchParams<{ slug: string; post?: string; service?: string }>();
   const router = useRouter();
   const { session, loading: authLoading } = useAuth();
   const biz = useAsync(() => fetchBusiness(String(slug)), [slug]);
@@ -32,6 +34,18 @@ export default function Book() {
   const svcStaff = useAsync(() => (b ? fetchServiceStaff(b.services.map((s) => s.id)) : Promise.resolve({} as Record<string, string[]>)), [b?.id]);
 
   const [service, setService] = useState<Service>();
+  // Optional "look" attached to this booking: a published post (from Inspiration) and/or the customer's own private photos. Shared with this business only.
+  const [postId, setPostId] = useState<string | null>(postParam ? String(postParam) : null);
+  const attachedPost = useAsync(() => (postId ? fetchPost(postId) : Promise.resolve(null)), [postId]);
+  const [refIds, setRefIds] = useState<string[]>([]);
+  const [pickRefs, setPickRefs] = useState(false);
+  const myRefs = useAsync(() => (pickRefs ? listReferences() : Promise.resolve([])), [pickRefs]);
+  const preset = useRef(false);
+  useEffect(() => {
+    if (preset.current || !b || !serviceParam) return;
+    const s = b.services.find((x) => x.id === serviceParam);
+    if (s) { preset.current = true; setService(s); }
+  }, [b, serviceParam]);
   const [staffId, setStaffId] = useState<string | null>(null);      // null = any professional
   const [date, setDate] = useState(manilaDate(0));
   const [slots, setSlots] = useState<Slot[]>();
@@ -103,6 +117,8 @@ export default function Book() {
       fetchAvailableSlots(b!.id, service.id, date, staffId).then(setSlots);
       return;
     }
+    // Attach the look only now that the booking exists. If payment later fails or the booking is cancelled, the database removes it.
+    if (r.appointment_id) await attachBookingReferences(r.appointment_id, postId && attachedPost.data && attachedPost.data.business_id === b!.id ? [postId] : [], refIds);
     if (r.requires_payment && r.appointment_id) {
       const co = await startCheckout(r.appointment_id);
       if ("error" in co) {
@@ -168,6 +184,28 @@ export default function Book() {
           {deposit > 0 && <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 4 }}><Text style={{ color: c.stone }}>{deposit >= price ? "Pay now" : "Deposit now"}</Text><Text>{formatPHP(deposit)}</Text></View>}
           {deposit > 0 && deposit < price && <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 4 }}><Text style={{ color: c.stone }}>Pay at the business</Text><Text>{formatPHP(price - deposit)}</Text></View>}
         </View>
+        {h("YOUR REFERENCE (OPTIONAL)")}
+        {attachedPost.data && attachedPost.data.business_id === b.id && postId && (
+          <View style={{ flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: c.line, backgroundColor: c.paper, padding: 8, marginBottom: 8 }}>
+            <Image source={{ uri: attachedPost.data.image_url }} style={{ width: 56, height: 72, backgroundColor: c.sand }} />
+            <Text style={{ flex: 1, marginHorizontal: 10 }} numberOfLines={2}>{attachedPost.data.title ?? "Inspiration post"}</Text>
+            <Pressable onPress={() => setPostId(null)} accessibilityLabel="Remove this look"><Text style={{ color: c.stone, padding: 8 }}>Remove</Text></Pressable>
+          </View>)}
+        {pickRefs ? (
+          <View>
+            {myRefs.loading ? <ActivityIndicator /> : (myRefs.data ?? []).length === 0 ? <Text style={{ color: c.stone, fontSize: 13 }}>You haven&apos;t saved any photos of your own yet.</Text> :
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                {(myRefs.data ?? []).map((r) => {
+                  const on = refIds.includes(r.id);
+                  return (
+                    <Pressable key={r.id} onPress={() => setRefIds((x) => on ? x.filter((i) => i !== r.id) : x.length >= 5 ? x : [...x, r.id])} style={{ marginRight: 8, borderWidth: 2, borderColor: on ? c.ink : "transparent" }}>
+                      {r.url ? <Image source={{ uri: r.url }} style={{ width: 72, height: 92, backgroundColor: c.sand }} /> : <View style={{ width: 72, height: 92, backgroundColor: c.sand }} />}
+                    </Pressable>);
+                })}
+              </ScrollView>}
+            <Text style={{ fontSize: 12, color: c.stone, marginTop: 6, lineHeight: 17 }}>Up to 5. Photos you pick are shared with {b.name} for this booking only. They lose access if you remove them or the booking ends without payment.</Text>
+          </View>) :
+          <Pressable onPress={() => setPickRefs(true)}><Text style={{ textDecorationLine: "underline" }}>Attach photos of my own</Text></Pressable>}
         <TextInput value={notes} onChangeText={setNotes} placeholder="Notes for the business (optional)" placeholderTextColor="#9a928a" multiline
           style={{ minHeight: 64, borderWidth: 1, borderColor: c.line, backgroundColor: c.paper, padding: 12, marginTop: 10, textAlignVertical: "top" }} />
         {settings.data && <Text style={{ fontSize: 12, color: c.stone, marginTop: 8, lineHeight: 18 }}>
