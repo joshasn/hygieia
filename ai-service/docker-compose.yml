@@ -1,0 +1,20 @@
+# HYGIEIA AI service, local only. Deliberately isolated from every other Docker project on this machine:
+#  - own compose project name, container, image and network (all prefixed "hygieia-")
+#  - no volumes (weights are baked into the image) and no bind mounts of any other folder
+#  - host port 8100 (change HYGIEIA_AI_PORT if something else uses it)
+#  - reads ONLY ./.env in this folder
+name: hygieia-ai
+services:
+  ai:
+    image: hygieia-ai:local
+    container_name: hygieia-ai
+    build: .
+    env_file: .env
+    ports:
+      - "${HYGIEIA_AI_PORT:-8100}:8001"
+    networks: [hygieia-ai-net]
+    mem_limit: 3g
+    restart: "no"
+networks:
+  hygieia-ai-net:
+    name: hygieia-ai-net

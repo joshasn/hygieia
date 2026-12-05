@@ -3,9 +3,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { MarketingHeader } from "@/components/landing/MarketingHeader";
 import { MarketingFooter } from "@/components/landing/MarketingFooter";
+import { ReportPost } from "@/components/inspiration/ReportPost";
+import { createClient } from "@/utils/supabase/server";
 import { Post, browse, fetchPost, pesos, similarByLook } from "@/lib/inspiration-public";
 
-type Props = { params: Promise<{ id: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ report?: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params; const p = await fetchPost(id);
@@ -32,13 +34,15 @@ function Strip({ title, posts }: { title: string; posts: Post[] }) {
     </section>);
 }
 
-export default async function InspirationPost({ params }: Props) {
+export default async function InspirationPost({ params, searchParams }: Props) {
   const { id } = await params;
+  const { report } = await searchParams;
   const post = await fetchPost(id);
   if (!post) notFound();
   const [same, visual] = await Promise.all([browse({ business: post.business_id, exclude: post.id, limit: 10 }), similarByLook(post.id, 30)]);
   const byLook = visual.filter((p) => p.business_id !== post.business_id).slice(0, 10);
   const similar = byLook.length ? byLook : post.category_slug ? (await browse({ category: post.category_slug, exclude: post.id, limit: 30 })).filter((p) => p.business_id !== post.business_id).slice(0, 10) : [];
+  const { data: { user } } = await (await createClient()).auth.getUser();
   const trail = [post.parent_category_name, post.category_name].filter(Boolean).join(" · ");
 
   return (
@@ -69,6 +73,7 @@ export default async function InspirationPost({ params }: Props) {
 
             <Link href="/#download" className="mt-6 inline-flex h-12 w-full items-center justify-center bg-ink px-6 text-ivory hover:bg-clay-dark">Get the app to book this style</Link>
             <p className="mt-3 text-sm text-stone">Saving to boards and booking happen in the HYGIEIA app.</p>
+            <ReportPost id={post.id} signedIn={!!user} status={report} />
             <p className="mt-6 text-xs leading-relaxed text-stone">Shown as an example of this business’s published work. Results vary by client; the business can’t guarantee an exact reproduction.</p>
           </div>
         </div>

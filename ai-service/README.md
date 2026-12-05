@@ -112,7 +112,18 @@ cold starts reload the model. None of this has been deployed or verified.
 
 The model needs about 1.5–2 GB RAM on CPU, so free 512 MB tiers will not run it. One small CPU container (roughly $5–15/month on Fly.io, Render or Railway)
 with `WORKER_ENABLED=1` is enough to start. The first request after a cold start is slow (model load). Run a single instance: the rate limits are in memory.
-Put the service behind HTTPS. Set `SUPABASE_*` secrets in the host's secret store, never in the image. A `Dockerfile` is included (untested; build and smoke-test it before relying on it).
+Put the service behind HTTPS. Set `SUPABASE_*` secrets in the host's secret store, never in the image. A `Dockerfile` is included; it installs CPU `torch` and `torchvision` together (a mismatched pair breaks open_clip).
+
+### Run locally with Docker (isolated from other projects)
+`docker-compose.yml` uses its own project name, container, image and network (all `hygieia-*`), no volumes, host port **8100**, and reads only `ai-service/.env`. From this folder:
+
+```bash
+docker compose up --build -d      # first build downloads torch + weights (several GB)
+curl http://localhost:8100/health
+docker compose down               # stops and removes only the hygieia-ai container and network
+```
+
+Point the mobile app at it with `EXPO_PUBLIC_AI_URL=http://<your-mac-LAN-ip>:8100` (a phone cannot use `localhost`). Use `HYGIEIA_AI_PORT=8101 docker compose up -d` if 8100 is taken. Never use `docker system prune` or `down -v` on a machine shared with other projects.
 
 ## Limits worth knowing
 
