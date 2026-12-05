@@ -9,6 +9,7 @@ export function BookingReferences({ appointmentId, mine }: { appointmentId: stri
   const q = useAsync(() => fetchBookingReferences(appointmentId), [appointmentId]);
   const router = useRouter();
   const rows = q.data ?? [];
+  // Note: AI-generated designs are the customer's concept, never work completed by this or any business.
   if (!rows.length) return null;
   return (
     <View style={{ marginTop: 14 }}>
@@ -19,7 +20,8 @@ export function BookingReferences({ appointmentId, mine }: { appointmentId: stri
             <Pressable disabled={!r.post_id || !r.post_available} onPress={() => r.post_id && router.push({ pathname: "/inspiration/[id]", params: { id: r.post_id } })}>
               {r.url ? <Image source={{ uri: r.url }} style={{ width: 110, height: 140, backgroundColor: c.sand }} /> : <View style={{ width: 110, height: 140, backgroundColor: c.sand }} />}
             </Pressable>
-            <Text numberOfLines={1} style={{ fontSize: 12, marginTop: 4 }}>{r.title ?? r.reference_title ?? (r.post_id ? "Inspiration post" : "Customer photo")}</Text>
+            {!!r.generation_id && <Text style={{ fontSize: 10, letterSpacing: 1.5, color: c.clay, marginTop: 4 }}>AI-GENERATED</Text>}
+            <Text numberOfLines={1} style={{ fontSize: 12, marginTop: 2 }}>{r.generation_title ?? r.title ?? r.reference_title ?? (r.post_id ? "Inspiration post" : "Customer photo")}</Text>
             {mine && <Pressable onPress={async () => { if (await detachBookingReference(r.id)) q.reload(); }}><Text style={{ fontSize: 12, color: c.stone, textDecorationLine: "underline" }}>Remove</Text></Pressable>}
           </View>))}
       </ScrollView>

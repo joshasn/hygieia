@@ -27,6 +27,11 @@ export default function Home() {
           </View>
         </View>
 
+        <Pressable onPress={() => router.navigate("/studio")} accessibilityRole="button" style={{ marginHorizontal: 20, marginTop: 20, padding: 20, backgroundColor: c.ink }}>
+          <Text style={{ fontSize: 11, letterSpacing: 2.2, color: "rgba(250,247,242,0.7)" }}>HYGIEIA AI STUDIO</Text>
+          <Text style={{ fontFamily: serif, fontSize: 24, color: c.ivory, marginTop: 6 }}>Discover the look that feels like you.</Text>
+          <Text style={{ color: "rgba(250,247,242,0.75)", marginTop: 6 }}>Create original nail design concepts with AI →</Text>
+        </Pressable>
         <View style={{ padding: 20 }}>
           <Eyebrow>Explore</Eyebrow>
           <Display size={28}>Categories</Display>

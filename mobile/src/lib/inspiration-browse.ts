@@ -77,6 +77,7 @@ export async function similarPosts(id: string, limit = 12): Promise<VisualPost[]
 export type BookingRef = {
   id: string; post_id: string | null; reference_id: string | null; image_url: string | null; title: string | null; business_name: string | null; business_slug: string | null;
   post_available: boolean | null; reference_path: string | null; reference_title: string | null; created_at: string; url?: string | null;
+  generation_id: string | null; generation_path: string | null; generation_title: string | null;
 };
 /** Best effort: returns the number attached (0 on any failure; the booking itself is never affected). */
 export async function attachBookingReferences(appointmentId: string, posts: string[], references: string[]): Promise<number> {
@@ -91,7 +92,11 @@ export async function fetchBookingReferences(appointmentId: string): Promise<Boo
   const paths = rows.map((r) => r.reference_path).filter((p): p is string => !!p);
   const s = paths.length ? await supabase.storage.from("customer-references").createSignedUrls(paths, 3600) : { data: [] as { path: string | null; signedUrl: string }[] };
   const m = new Map((s.data ?? []).map((x) => [x.path, x.signedUrl]));
-  return rows.map((r) => ({ ...r, url: r.reference_path ? m.get(r.reference_path) ?? null : r.image_url }));
+  // AI Studio designs the customer chose to share with this booking (private bucket; readable only while the share exists)
+  const gpaths = rows.map((r) => r.generation_path).filter((p): p is string => !!p);
+  const g = gpaths.length ? await supabase.storage.from("ai-studio").createSignedUrls(gpaths, 3600) : { data: [] as { path: string | null; signedUrl: string }[] };
+  const gm = new Map((g.data ?? []).map((x) => [x.path, x.signedUrl]));
+  return rows.map((r) => ({ ...r, url: r.generation_path ? gm.get(r.generation_path) ?? null : r.reference_path ? m.get(r.reference_path) ?? null : r.image_url }));
 }
 export async function detachBookingReference(id: string): Promise<boolean> {
   const { error } = await supabase.rpc("detach_booking_reference", { p_id: id });

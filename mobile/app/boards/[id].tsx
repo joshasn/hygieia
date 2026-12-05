@@ -36,7 +36,7 @@ export default function BoardScreen() {
   const share = async () => {
     if (!board) return;
     if (board.visibility === "private") {
-      Alert.alert("Share this board?", "Anyone with the link can see the designs you saved from businesses. Your private reference photos are never included. You can make it private again at any time.", [
+      Alert.alert("Share this board?", "Anyone with the link can see the designs you saved from businesses. Your AI-generated designs and private reference photos are never included. You can make it private again at any time.", [
         { text: "Cancel", style: "cancel" },
         { text: "Create link", onPress: () => run(async () => { const t = await setVisibility(board.id, "link"); await Share.share({ message: `${board.title} on HYGIEIA: ${SITE}/board/${t}` }); }) },
       ]);
@@ -84,9 +84,10 @@ export default function BoardScreen() {
                   {it.available && imgOf(it) ? <Image source={{ uri: imgOf(it)! }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
                     : <View style={{ padding: 10 }}><Ionicons name="eye-off-outline" size={22} color={c.stone} /><Text style={{ color: c.stone, fontSize: 12, marginTop: 4 }}>No longer available</Text></View>}
                   {cover === it.item_id && <View style={{ position: "absolute", top: 6, left: 6, backgroundColor: c.ink, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}><Text style={{ color: c.ivory, fontSize: 10 }}>COVER</Text></View>}
+                  {it.generation_id && <View style={{ position: "absolute", bottom: 6, left: 6, backgroundColor: "rgba(255,255,255,0.92)", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}><Text style={{ fontSize: 10, color: c.clay }}>AI-generated</Text></View>}
                   {it.reference_id && <View style={{ position: "absolute", bottom: 6, left: 6, backgroundColor: "rgba(255,255,255,0.92)", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}><Text style={{ fontSize: 10, color: c.ink }}>My reference</Text></View>}
                 </View>
-                <Text style={{ fontSize: 12, color: c.ink, marginTop: 4 }} numberOfLines={1}>{it.reference_id ? it.reference_title ?? "Reference photo" : it.title ?? ""}</Text>
+                <Text style={{ fontSize: 12, color: c.ink, marginTop: 4 }} numberOfLines={1}>{it.generation_id ? it.generation_title ?? "AI-generated design" : it.reference_id ? it.reference_title ?? "Reference photo" : it.title ?? ""}</Text>
                 {!!it.business_name && <Text style={{ fontSize: 11, color: c.stone }} numberOfLines={1}>{it.business_name}</Text>}
               </Pressable>))}
           </View>)}
@@ -96,6 +97,7 @@ export default function BoardScreen() {
       <Modal visible={!!sel} transparent animationType="fade" onRequestClose={() => setSel(null)}>
         <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.35)", justifyContent: "flex-end" }} onPress={() => setSel(null)}>
           <View style={{ backgroundColor: c.ivory, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 20, paddingBottom: 34 }}>
+            {sel?.generation_id && sel.available && <Row icon="sparkles-outline" label="Open AI design" onPress={() => { const g = sel.generation_id!; setSel(null); router.push({ pathname: "/studio/design/[id]", params: { id: g } }); }} />}
             {sel?.post_id && sel.available && <Row icon="open-outline" label="Open design" onPress={() => { const p = sel.post_id!; setSel(null); router.push({ pathname: "/inspiration/[id]", params: { id: p } }); }} />}
             {sel?.available && <Row icon="image-outline" label="Use as board cover" onPress={() => { const i = sel!.item_id; setSel(null); run(() => updateBoard(id, { cover_item_id: i })); }} />}
             <Row icon="arrow-back-outline" label="Move earlier" onPress={() => move(sel!, -1)} />

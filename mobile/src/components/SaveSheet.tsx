@@ -5,7 +5,7 @@ import { addTo, boardsContaining, createBoard, listBoards, removeFrom, type Boar
 import { c, serif } from "../theme";
 
 /** Bottom sheet: choose which of the customer's boards a post (or private reference) is saved to. */
-export function SaveSheet({ target, onClose, onChanged }: { target: { postId?: string; referenceId?: string } | null; onClose: () => void; onChanged?: () => void }) {
+export function SaveSheet({ target, onClose, onChanged }: { target: { postId?: string; referenceId?: string; generationId?: string } | null; onClose: () => void; onChanged?: () => void }) {
   const [boards, setBoards] = useState<BoardSummary[]>([]); const [inB, setInB] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true); const [err, setErr] = useState<string | null>(null);
   const [name, setName] = useState(""); const [busy, setBusy] = useState(false);

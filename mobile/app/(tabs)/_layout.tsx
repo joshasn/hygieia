@@ -7,7 +7,7 @@ import { c } from "../../src/theme";
 const icon = (name: keyof typeof Ionicons.glyphMap, focusedName: keyof typeof Ionicons.glyphMap) =>
   ({ color, focused }: { color: ColorValue; focused: boolean }) => <Ionicons name={focused ? focusedName : name} size={25} color={color as string} />;
 
-/** Customer navigation: Home · Discover · Inspiration · Bookings · Account */
+/** Customer navigation: Home · Discover · Inspiration · AI Studio · Bookings · Account */
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   return (
@@ -19,6 +19,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="index" options={{ title: "Home", tabBarIcon: icon("home-outline", "home") }} />
       <Tabs.Screen name="discover" options={{ title: "Discover", tabBarIcon: icon("search-outline", "search") }} />
       <Tabs.Screen name="inspiration" options={{ title: "Inspiration", tabBarIcon: icon("images-outline", "images") }} />
+      <Tabs.Screen name="studio" options={{ title: "AI Studio", tabBarIcon: icon("sparkles-outline", "sparkles") }} />
       <Tabs.Screen name="bookings" options={{ title: "Bookings", tabBarIcon: icon("calendar-outline", "calendar") }} />
       <Tabs.Screen name="account" options={{ title: "Account", tabBarIcon: icon("person-outline", "person") }} />
     </Tabs>

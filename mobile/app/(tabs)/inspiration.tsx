@@ -123,6 +123,11 @@ export default function Inspiration() {
           <Pressable onPress={() => router.push(session ? "/boards" : "/login")} style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: c.line, backgroundColor: c.paper }}>
             <Ionicons name="albums-outline" size={16} color={c.ink} /><Text style={{ color: c.ink, fontSize: 13, fontWeight: "500" }}>My boards</Text></Pressable>
         </View>
+        <Pressable onPress={() => router.navigate("/studio")} accessibilityRole="button" style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 14, padding: 14, borderRadius: 14, backgroundColor: c.ink }}>
+          <Ionicons name="sparkles-outline" size={20} color={c.ivory} />
+          <View style={{ flex: 1 }}><Text style={{ color: c.ivory, fontSize: 15 }}>AI Studio</Text><Text style={{ color: "rgba(250,247,242,0.75)", fontSize: 12 }}>Create your own nail design concepts</Text></View>
+          <Ionicons name="chevron-forward" size={18} color={c.ivory} />
+        </Pressable>
         <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: c.paper, borderWidth: 1, borderColor: c.line, borderRadius: 14, paddingHorizontal: 12, marginTop: 14 }}>
           <Ionicons name="search" size={18} color={c.stone} />
           <TextInput value={text} onChangeText={setText} placeholder="Try “pink chrome almond nails”" placeholderTextColor={c.stone} returnKeyType="search" style={{ flex: 1, paddingVertical: 12, paddingHorizontal: 8, color: c.ink }} />

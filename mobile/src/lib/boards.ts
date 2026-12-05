@@ -3,7 +3,7 @@ import { supabase } from "./supabase";
 /** Customer inspiration boards, saves and PRIVATE reference photos. All rows are owner-only by RLS; nothing here is public. */
 export type Board = { id: string; title: string; description: string | null; visibility: "private" | "link"; share_token: string; is_default: boolean; cover_item_id: string | null; updated_at: string };
 export type BoardSummary = Board & { count: number; covers: string[] };
-export type BoardItem = { item_id: string; pos: number; post_id: string | null; available: boolean; image_url: string | null; title: string | null; business_name: string | null; business_slug: string | null; reference_id: string | null; reference_path: string | null; reference_title: string | null; signed_url?: string | null };
+export type BoardItem = { item_id: string; pos: number; post_id: string | null; available: boolean; image_url: string | null; title: string | null; business_name: string | null; business_slug: string | null; reference_id: string | null; reference_path: string | null; reference_title: string | null; generation_id: string | null; generation_path: string | null; generation_title: string | null; signed_url?: string | null };
 export type Reference = { id: string; storage_path: string; title: string | null; created_at: string; url: string | null };
 
 const clean = (m: string) => m.replace(/^.*?(Sign in|You can|A board|You have|Too many|Board not)/, "$1");
@@ -43,25 +43,31 @@ export async function getItems(boardId: string): Promise<BoardItem[]> {
     const s = await supabase.storage.from("customer-references").createSignedUrls(paths, 3600);
     const m = new Map((s.data ?? []).map((x) => [x.path, x.signedUrl])); for (const x of items) if (x.reference_path) x.signed_url = m.get(x.reference_path) ?? null;
   }
+  const gpaths = items.map((x) => x.generation_path).filter(Boolean) as string[];
+  if (gpaths.length) {
+    const s = await supabase.storage.from("ai-studio").createSignedUrls(gpaths, 3600);
+    const m = new Map((s.data ?? []).map((x) => [x.path, x.signedUrl])); for (const x of items) if (x.generation_path) x.signed_url = m.get(x.generation_path) ?? null;
+  }
   return items;
 }
 export async function removeItem(itemId: string) { const { error } = await supabase.from("inspiration_board_items").delete().eq("id", itemId); if (error) fail(error); }
 export async function reorder(boardId: string, ids: string[]) { const { error } = await supabase.rpc("reorder_board_items", { p_board: boardId, p_ids: ids }); if (error) fail(error); }
 
 /** Which of my boards already contain this post / reference. */
-export async function boardsContaining(t: { postId?: string; referenceId?: string }): Promise<Set<string>> {
-  let q = supabase.from("inspiration_board_items").select("board_id"); q = t.postId ? q.eq("post_id", t.postId) : q.eq("reference_id", t.referenceId!);
+export type BoardTarget = { postId?: string; referenceId?: string; generationId?: string };
+export async function boardsContaining(t: BoardTarget): Promise<Set<string>> {
+  let q = supabase.from("inspiration_board_items").select("board_id"); q = t.postId ? q.eq("post_id", t.postId) : t.generationId ? q.eq("generation_id", t.generationId) : q.eq("reference_id", t.referenceId!);
   const { data } = await q; return new Set((data ?? []).map((r: any) => r.board_id));
 }
-export async function addTo(boardId: string | null, t: { postId?: string; referenceId?: string }): Promise<string> {
+export async function addTo(boardId: string | null, t: BoardTarget): Promise<string> {
   if (t.postId) { const { data, error } = await supabase.rpc("save_post_to_board", { p_post: t.postId, p_board: boardId }); if (error) fail(error); return data as string; }
   if (!boardId) throw new Error("Choose a board.");
   const { count } = await supabase.from("inspiration_board_items").select("id", { count: "exact", head: true }).eq("board_id", boardId);
-  const { error } = await supabase.from("inspiration_board_items").insert({ board_id: boardId, reference_id: t.referenceId, position: count ?? 0 });
+  const { error } = await supabase.from("inspiration_board_items").insert({ board_id: boardId, reference_id: t.referenceId, generation_id: t.generationId, position: count ?? 0 });
   if (error && !/duplicate/i.test(error.message)) fail(error); return boardId;
 }
-export async function removeFrom(boardId: string, t: { postId?: string; referenceId?: string }) {
-  let q = supabase.from("inspiration_board_items").delete().eq("board_id", boardId); q = t.postId ? q.eq("post_id", t.postId) : q.eq("reference_id", t.referenceId!);
+export async function removeFrom(boardId: string, t: BoardTarget) {
+  let q = supabase.from("inspiration_board_items").delete().eq("board_id", boardId); q = t.postId ? q.eq("post_id", t.postId) : t.generationId ? q.eq("generation_id", t.generationId) : q.eq("reference_id", t.referenceId!);
   const { error } = await q; if (error) fail(error);
 }
 export async function savedPostIds(): Promise<Set<string>> {
@@ -88,19 +94,22 @@ export async function listReferences(): Promise<Reference[]> {
 }
 
 /** JPG/PNG/WebP only (declared type AND file signature), 5 MB max; stored in the user's own private folder. Returns an error message or null. */
-export async function uploadReference(userId: string, file: { uri: string; mimeType?: string | null }): Promise<string | null> {
+export async function uploadReference(userId: string, file: { uri: string; mimeType?: string | null }): Promise<string | null> { return (await uploadReferenceWithId(userId, file)).error; }
+/** Same, but also returns the new reference's id (AI Studio needs it to use the photo as inspiration). */
+export async function uploadReferenceWithId(userId: string, file: { uri: string; mimeType?: string | null }): Promise<{ id: string | null; error: string | null }> {
+  const E = (m: string) => ({ id: null, error: m });
   const type = guess(file.uri, file.mimeType), t = TYPES[type];
   let bytes: Uint8Array;
-  try { bytes = new Uint8Array(await (await fetch(file.uri)).arrayBuffer()); } catch { return "We couldn't read that image."; }
-  if (bytes.length > MAX) return "Images must be 5 MB or smaller.";
-  if (!t.magic(bytes)) return "Only JPG, PNG or WebP images are allowed.";
+  try { bytes = new Uint8Array(await (await fetch(file.uri)).arrayBuffer()); } catch { return E("We couldn't read that image."); }
+  if (bytes.length > MAX) return E("Images must be 5 MB or smaller.");
+  if (!t.magic(bytes)) return E("Only JPG, PNG or WebP images are allowed.");
   const path = `${userId}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}.${t.ext}`;
   // Register first: the database enforces the hourly upload limit and folder ownership before any bytes are stored.
   const ins = await supabase.from("customer_references").insert({ user_id: userId, storage_path: path, content_type: type, size_bytes: bytes.length }).select("id").single();
-  if (ins.error) return clean(ins.error.message);
+  if (ins.error) return E(clean(ins.error.message));
   const up = await supabase.storage.from("customer-references").upload(path, bytes, { contentType: type, upsert: false });
-  if (up.error) { await supabase.from("customer_references").delete().eq("id", ins.data.id); return "The image couldn't be uploaded. Please try again."; }
-  return null;
+  if (up.error) { await supabase.from("customer_references").delete().eq("id", ins.data.id); return E("The image couldn't be uploaded. Please try again."); }
+  return { id: ins.data.id as string, error: null };
 }
 export async function deleteReference(r: { id: string; storage_path: string }) {
   await supabase.storage.from("customer-references").remove([r.storage_path]);
