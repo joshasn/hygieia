@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { HOME_CATEGORIES, businessCategoryFor, matchCategory, personalizeOrder, stylesFor, topCategories } from "../config/home.ts";
+import { EXPLORE_CATEGORIES, HOME_CATEGORIES, businessCategoryFor, exploreOrder, exploreStyles, matchCategory, personalizeOrder, stylesFor, topCategories } from "../config/home.ts";
 
 test("styles adapt to the selected category", () => {
   assert.deepEqual(stylesFor("tattoos").map((s) => s.label), ["Fine Line", "Minimal", "Traditional", "Blackwork", "Realism"]);
@@ -30,3 +30,17 @@ test("top categories and search matching", () => {
   assert.equal(matchCategory("nai")?.slug, "nails");
   assert.equal(matchCategory("zz"), undefined);
 });
+
+test("explore: styles follow the selected category and never leak across", () => {
+  assert.ok(exploreStyles("barbers").some((s) => s.label === "Fade"));
+  assert.ok(!exploreStyles("barbers").some((s) => s.label === "Chrome"));
+  assert.deepEqual(exploreStyles(null), []);
+  assert.deepEqual(exploreStyles("unknown"), []);
+  for (const c of EXPLORE_CATEGORIES) assert.ok(c.styles.length >= 4, c.slug);
+});
+test("explore: chips are ordered, renamed, and only for categories that exist", () => {
+  const tops = [{ slug: "brows", name: "Brows" }, { slug: "tattoos", name: "Tattoos" }, { slug: "nails", name: "Nails" }, { slug: "beauty-and-skin", name: "Beauty and Skin" }];
+  assert.deepEqual(exploreOrder(tops), [{ slug: "nails", label: "Nails" }, { slug: "tattoos", label: "Tattoos" }, { slug: "beauty-and-skin", label: "Esthetics" }, { slug: "brows", label: "Brows" }]);
+  assert.equal(exploreOrder([]).length, 0);
+});
+test("barbers map to the barbers business category", () => { assert.equal(businessCategoryFor("barbers"), "barbers"); });

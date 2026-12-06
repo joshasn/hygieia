@@ -31,7 +31,7 @@ export function stylesFor(slug: string | null | undefined): StyleFilter[] {
 }
 
 /** The business category used to find professionals for an inspiration post's category (top-level or child slug such as "nails-chrome-nails"). */
-const BUSINESS_FOR_TOP: Record<string, string> = { nails: "nails", lashes: "lashes", hair: "hair", tattoos: "tattoos", brows: "esthetics", "beauty-and-skin": "esthetics" };
+const BUSINESS_FOR_TOP: Record<string, string> = { nails: "nails", lashes: "lashes", hair: "hair", tattoos: "tattoos", barbers: "barbers", brows: "esthetics", "beauty-and-skin": "esthetics" };
 export function businessCategoryFor(postCategorySlug: string | null | undefined): string | null {
   if (!postCategorySlug) return null;
   const top = Object.keys(BUSINESS_FOR_TOP).find((k) => postCategorySlug === k || postCategorySlug.startsWith(`${k}-`));
@@ -55,4 +55,23 @@ export function topCategories(slugs: string[], n = 3): string[] {
 export function matchCategory(q: string): HomeCategory | undefined {
   const t = q.trim().toLowerCase(); if (t.length < 3) return undefined;
   return HOME_CATEGORIES.find((c) => c.name.toLowerCase().startsWith(t) || t.startsWith(c.name.toLowerCase().replace(/s$/, "")));
+}
+
+/**
+ * Explore tab categories, in display order. `slug` is the platform inspiration category; `label` overrides its database name.
+ * Only categories that exist in the database are shown, so adding one there (or here) is enough.
+ */
+export type ExploreCategory = { slug: string; label: string; styles: StyleFilter[] };
+export const EXPLORE_CATEGORIES: ExploreCategory[] = [
+  ...HOME_CATEGORIES.map((c) => ({ slug: c.slug, label: c.name, styles: c.styles })),
+  { slug: "barbers", label: "Barbers", styles: [{ label: "Fade", term: "fade" }, { label: "Taper", term: "taper" }, { label: "Classic", term: "classic" }, { label: "Crop", term: "crop" }, { label: "Beard", term: "beard" }] },
+  { slug: "beauty-and-skin", label: "Esthetics", styles: [{ label: "Glow", term: "glow" }, { label: "Facial", term: "facial" }, { label: "Makeup", term: "makeup" }, { label: "Waxing", term: "wax" }] },
+];
+/** Style chips for the selected Explore category; none for "For You" or an unknown category. */
+export const exploreStyles = (slug: string | null | undefined): StyleFilter[] => EXPLORE_CATEGORIES.find((c) => c.slug === slug)?.styles ?? [];
+/** Order and rename the database's top-level categories for the Explore chips. Unlisted ones follow in their own order. */
+export function exploreOrder<T extends { slug: string; name: string }>(tops: T[]): { slug: string; label: string }[] {
+  const listed = EXPLORE_CATEGORIES.map((c) => ({ c, t: tops.find((x) => x.slug === c.slug) })).filter((x) => x.t).map((x) => ({ slug: x.c.slug, label: x.c.label }));
+  const rest = tops.filter((t) => !EXPLORE_CATEGORIES.some((c) => c.slug === t.slug)).map((t) => ({ slug: t.slug, label: t.name }));
+  return [...listed, ...rest];
 }

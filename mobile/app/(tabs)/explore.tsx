@@ -3,7 +3,7 @@ import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, NativeScrollEvent, NativeSyntheticEvent, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Button, Display, Eyebrow, Notice } from "../../src/components/ui";
+import { Button, Notice } from "../../src/components/ui";
 import { useAuth } from "../../src/lib/auth";
 import { SaveSheet } from "../../src/components/SaveSheet";
 import { savedPostIds } from "../../src/lib/boards";
@@ -11,7 +11,9 @@ import * as ImagePicker from "expo-image-picker";
 import { NearMe, PAGE_SIZE, Post, Topic, browsePosts, fetchTopics, recordEvents, searchByImage, searchByText, visualSearchEnabled } from "../../src/lib/inspiration-browse";
 import { PH_AREAS, getCurrentPosition } from "../../src/lib/location";
 import { Chip, FeedSkeleton as Skeleton, InspirationCard, splitColumns } from "../../src/components/InspirationCard";
-import { c } from "../../src/theme";
+import { exploreOrder, exploreStyles } from "../../src/config/home";
+import { fetchMyStyle, rankByTerms, styleTerms } from "../../src/lib/mystyle";
+import { c, serif } from "../../src/theme";
 
 /** Pinterest-style discovery of published business portfolio work. Real data only. */
 export default function Inspiration() {
@@ -22,12 +24,14 @@ export default function Inspiration() {
   const save = (p: Post) => { if (!session) router.push("/login"); else setSaving(p.id); };
   const [topics, setTopics] = useState<Topic[]>([]);
   const [text, setText] = useState(""); const [q, setQ] = useState("");
-  const [top, setTop] = useState<string | null>(null); const [sub, setSub] = useState<string | null>(null);
+  const [top, setTop] = useState<string | null>(null); const [style, setStyle] = useState<string | null>(null); const [searchOpen, setSearchOpen] = useState(false);
+  const [myTerms, setMyTerms] = useState<string[]>([]);
+  useEffect(() => { if (session) fetchMyStyle().then((m) => setMyTerms(styleTerms(m))).catch(() => {}); else setMyTerms([]); }, [session]);
   const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true); const [more, setMore] = useState(false); const [done, setDone] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const gen = useRef(0); const busy = useRef(false);
-  const category = sub ?? top;
+  const category = top;
   // Visual mode: results ranked by look (photo or described text). null = normal browsing.
   const [visual, setVisual] = useState<{ label: string; posts: Post[] } | null>(null); const [vBusy, setVBusy] = useState(false); const [vErr, setVErr] = useState<string | null>(null);
   // "Near me": the position lives only in this component's memory for the current search. It is never saved.
@@ -67,18 +71,21 @@ export default function Inspiration() {
     const g = reset ? ++gen.current : gen.current;
     busy.current = true; setErr(null); if (reset) { setLoading(true); setDone(false); } else setMore(true);
     try {
-      const rows = await browsePosts({ q, category, offset });
+      const rows = await browsePosts({ q: [q, style].filter(Boolean).join(" "), category, offset });
       if (g !== gen.current) return;
       recordEvents(rows.map((r) => r.id), "search_appearance");
       setPosts((prev) => (reset ? rows : [...prev, ...rows])); if (rows.length < PAGE_SIZE) setDone(true);
     } catch (e: any) { if (g === gen.current) setErr(e?.message ?? "Couldn't load inspiration."); }
     finally { if (g === gen.current) { setLoading(false); setMore(false); } busy.current = false; }
-  }, [q, category]);
+  }, [q, category, style]);
   useEffect(() => { load(true, 0); }, [load]);
 
   const tops = useMemo(() => topics.filter((t) => !t.parent_id), [topics]);
-  const subs = useMemo(() => { const parent = tops.find((t) => t.slug === top); return parent ? topics.filter((t) => t.parent_id === parent.id) : []; }, [topics, tops, top]);
-  const shown = visual ? visual.posts : posts;
+  const chips = useMemo(() => exploreOrder(tops), [tops]);
+  const styles = exploreStyles(top);
+  // "For You" (no category, style or search): looks that mention what the customer chose in My Style come first. Nothing is hidden.
+  const forYou = !top && !style && !q;
+  const shown = visual ? visual.posts : forYou ? rankByTerms(posts, (p) => [p.title, p.style_name, p.category_name, p.parent_category_name, ...p.tags].filter(Boolean).join(" "), myTerms) : posts;
   const cols = useMemo(() => splitColumns(shown), [shown]);
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -91,16 +98,25 @@ export default function Inspiration() {
     <SafeAreaView style={{ flex: 1, backgroundColor: c.ivory }} edges={["top"]}>
       <ScrollView onScroll={onScroll} scrollEventThrottle={200} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingBottom: 40 }}
         refreshControl={<RefreshControl refreshing={false} onRefresh={() => load(true, 0)} />}>
-        <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" }}>
-          <View><Eyebrow>Inspiration</Eyebrow><Display size={34}>Find a look</Display></View>
-          <Pressable onPress={() => router.push(session ? "/boards" : "/login")} style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: c.line, backgroundColor: c.paper }}>
-            <Ionicons name="albums-outline" size={16} color={c.ink} /><Text style={{ color: c.ink, fontSize: 13, fontWeight: "500" }}>My boards</Text></Pressable>
+        <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between" }}>
+          <View style={{ flex: 1, paddingRight: 12 }}>
+            <Text accessibilityRole="header" style={{ fontFamily: serif, fontSize: 34, color: c.ink, letterSpacing: -0.5 }}>Explore</Text>
+            <Text style={{ color: c.stone, marginTop: 2 }}>Find inspiration for your next look.</Text>
+          </View>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <Pressable onPress={() => setSearchOpen((o) => !o)} accessibilityRole="button" accessibilityLabel={searchOpen ? "Hide search" : "Search"} accessibilityState={{ expanded: searchOpen }}
+              style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: searchOpen ? c.forest : c.line, backgroundColor: searchOpen ? c.forest : c.paper }}>
+              <Ionicons name="search" size={20} color={searchOpen ? c.ivory : c.ink} /></Pressable>
+            <Pressable onPress={() => router.push(session ? "/boards" : "/login")} accessibilityRole="button" accessibilityLabel="Saved inspiration"
+              style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: c.line, backgroundColor: c.paper }}>
+              <Ionicons name="heart-outline" size={21} color={c.ink} /></Pressable>
+          </View>
         </View>
-        <Pressable onPress={() => router.navigate("/studio")} accessibilityRole="button" style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 14, padding: 14, borderRadius: 14, backgroundColor: c.ink }}>
-          <Ionicons name="sparkles-outline" size={20} color={c.ivory} />
-          <View style={{ flex: 1 }}><Text style={{ color: c.ivory, fontSize: 15 }}>AI Studio</Text><Text style={{ color: "rgba(250,247,242,0.75)", fontSize: 12 }}>Create your own nail design concepts</Text></View>
-          <Ionicons name="chevron-forward" size={18} color={c.ivory} />
-        </Pressable>
+        <Pressable onPress={() => router.navigate("/studio")} accessibilityRole="button" accessibilityLabel="Create your own look in AI Studio"
+          style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 6, marginTop: 12, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, backgroundColor: c.forestSoft }}>
+          <Ionicons name="sparkles-outline" size={15} color={c.forest} /><Text style={{ color: c.forest, fontWeight: "600", fontSize: 13 }}>Create your own look with AI Studio</Text></Pressable>
+        {searchOpen && (
+          <View>
         <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: c.paper, borderWidth: 1, borderColor: c.line, borderRadius: 14, paddingHorizontal: 12, marginTop: 14 }}>
           <Ionicons name="search" size={18} color={c.stone} />
           <TextInput value={text} onChangeText={setText} placeholder="Try “pink chrome almond nails”" placeholderTextColor={c.stone} returnKeyType="search" style={{ flex: 1, paddingVertical: 12, paddingHorizontal: 8, color: c.ink }} />
@@ -134,14 +150,14 @@ export default function Inspiration() {
                 </View>
               </View>)}
           </View>)}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 14, marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20 }}>
-          <Chip label="All" on={!top} onPress={() => { setTop(null); setSub(null); }} />
-          {tops.map((t) => <Chip key={t.id} label={t.name} on={top === t.slug} onPress={() => { setTop(t.slug); setSub(null); }} />)}
+          </View>)}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 16, marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20 }}>
+          <Chip label="For You" on={!top} onPress={() => { setTop(null); setStyle(null); }} />
+          {chips.map((t) => <Chip key={t.slug} label={t.label} on={top === t.slug} onPress={() => { setTop(t.slug); setStyle(null); }} />)}
         </ScrollView>
-        {subs.length > 0 && (
+        {styles.length > 0 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10, marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20 }}>
-            <Chip label={`All ${tops.find((t) => t.slug === top)?.name ?? ""}`} on={!sub} onPress={() => setSub(null)} />
-            {subs.map((t) => <Chip key={t.id} label={t.name} on={sub === t.slug} onPress={() => setSub(t.slug)} />)}
+            {styles.map((x) => <Chip key={x.term} label={x.label} on={style === x.term} onPress={() => setStyle(style === x.term ? null : x.term)} />)}
           </ScrollView>)}
 
         <View style={{ marginTop: 18 }}>
@@ -160,9 +176,9 @@ export default function Inspiration() {
             <View><Notice kind="error">{err}</Notice><Button title="Try again" variant="secondary" onPress={() => load(true, 0)} /></View>
           ) : posts.length === 0 ? (
             <View>
-              <Notice>{q || category ? "Nothing published matches that yet. Try a different word or category." : "No inspiration has been published yet. Businesses share their own work here — check back soon."}</Notice>
+              <Notice>{q || category || style ? "Nothing published matches that yet. Try a different word, style or category." : "No inspiration has been published yet. Businesses share their own work here — check back soon."}</Notice>
               {!!q && visualSearchEnabled && <Button title={`Search by look: “${q.slice(0, 30)}”`} onPress={() => session ? runVisual(`Looks like “${q.slice(0, 40)}”`, (n) => searchByText(q, { category, near: n })) : router.push("/login")} />}
-              {(q || category) ? <Button title="Clear search and filters" variant="secondary" onPress={() => { setText(""); setTop(null); setSub(null); }} /> : <Button title="Browse businesses" variant="secondary" onPress={() => router.push("/discover")} />}
+              {(q || category) ? <Button title="Clear search and filters" variant="secondary" onPress={() => { setText(""); setTop(null); setStyle(null); }} /> : <Button title="Browse businesses" variant="secondary" onPress={() => router.push("/discover")} />}
             </View>
           ) : (
             <View style={{ flexDirection: "row", gap: 12 }}>

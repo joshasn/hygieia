@@ -104,7 +104,7 @@ export default function Home() {
               </View>)}
 
             <View style={{ marginTop: 32 }}>
-              <SectionTitle eyebrow="Inspiration" title="Trending looks" action="See all" onAction={() => router.push("/inspiration")} />
+              <SectionTitle eyebrow="Inspiration" title="Trending looks" action="See all" onAction={() => router.push("/explore")} />
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20 }}>
                 <Chip label="All" on={!cat} onPress={() => selectCat(null)} />
                 {HOME_CATEGORIES.map((x) => <Chip key={x.slug} label={x.name} on={cat === x.slug} onPress={() => selectCat(x.slug)} />)}
