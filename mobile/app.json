@@ -21,7 +21,8 @@
         "expo-image-picker",
         {
           "photosPermission": "HYGIEIA uses your photos so you can add examples of your work to your gallery and save private reference photos.",
-          "cameraPermission": "HYGIEIA uses your camera so you can take a private reference photo of a look you want."
+          "cameraPermission": "HYGIEIA uses your camera so you can take a private reference photo of a look you want.",
+          "microphonePermission": false
         }
       ],
       [
@@ -33,6 +34,16 @@
     ],
     "experiments": {
       "typedRoutes": false
+    },
+    "ios": {
+      "bundleIdentifier": "com.joshasn.hygieia",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.joshasn.hygieia",
+      "permissions": [
+        "CAMERA"
+      ]
     }
   }
 }

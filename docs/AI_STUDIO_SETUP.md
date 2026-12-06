@@ -58,4 +58,4 @@ Photos and designs are private by default (private bucket, owner-only RLS, signe
 - Refinement uses a reference-image edit, so unchanged parts are *usually* but not always preserved; the UI never claims an exact edit.
 - Deleting a design removes the file from the client after the database delete; a failure in that second step could leave an orphan file (no cleanup job yet).
 - Stuck "processing" rows older than 5 minutes stop blocking the customer but are not auto-marked failed.
-- No Try It On, no hair/lashes/tattoo workflows, no admin cost dashboard yet.
+- No live AR or camera try-on (removed on purpose; AI Studio is photo-based generation only). No hair/lashes/tattoo workflows, no admin cost dashboard yet.
