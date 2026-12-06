@@ -9,7 +9,9 @@ import {
 } from "../../src/lib/data";
 import { useAsync } from "../../src/lib/hooks";
 import { attachBookingReferences, fetchPost } from "../../src/lib/inspiration-browse";
-import { listReferences } from "../../src/lib/boards";
+import { PreferencesForm } from "../../src/components/PreferencesForm";
+import { clearDraft, clearFlow, draftHasContent, emptyDraft, fetchServiceCategory, imageCount, loadDraft, loadFlow, savePreferences, saveDraft, saveFlow, type Draft } from "../../src/lib/preferences";
+import { shareWithBooking } from "../../src/lib/studio";
 import { c } from "../../src/theme";
 
 const hm = (iso: string) => { const d = new Date(new Date(iso).getTime() + 8 * 3600000); const h = d.getUTCHours(), m = d.getUTCMinutes(); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`; };
@@ -37,9 +39,11 @@ export default function Book() {
   // Optional "look" attached to this booking: a published post (from Inspiration) and/or the customer's own private photos. Shared with this business only.
   const [postId, setPostId] = useState<string | null>(postParam ? String(postParam) : null);
   const attachedPost = useAsync(() => (postId ? fetchPost(postId) : Promise.resolve(null)), [postId]);
-  const [refIds, setRefIds] = useState<string[]>([]);
-  const [pickRefs, setPickRefs] = useState(false);
-  const myRefs = useAsync(() => (pickRefs ? listReferences() : Promise.resolve([])), [pickRefs]);
+  // Optional pre-appointment preferences (style, options, reference images, notes). Skippable; never needed to book.
+  const [draft, setDraft] = useState<Draft>(emptyDraft());
+  const [prefOpen, setPrefOpen] = useState(false);
+  const [category, setCategory] = useState("other");
+  const draftReady = useRef(false);
   const preset = useRef(false);
   useEffect(() => {
     if (preset.current || !b || !serviceParam) return;
@@ -47,6 +51,7 @@ export default function Book() {
     if (s) { preset.current = true; setService(s); }
   }, [b, serviceParam]);
   const [staffId, setStaffId] = useState<string | null>(null);      // null = any professional
+  const flowRestored = useRef(false);
   const [date, setDate] = useState(manilaDate(0));
   const [slots, setSlots] = useState<Slot[]>();
   const [slot, setSlot] = useState<Slot>();
@@ -59,6 +64,27 @@ export default function Book() {
   const [hint, setHint] = useState<string>();
 
   useEffect(() => { if (!authLoading && !session) router.replace("/login"); }, [authLoading, session, router]);
+
+  // Coming back from AI Studio (or a restart): put the customer back where they were.
+  useEffect(() => {
+    if (flowRestored.current || !b || b.sample || serviceParam) return;
+    flowRestored.current = true;
+    loadFlow(b.id).then((fl) => {
+      if (!fl) return; const s = b.services.find((x) => x.id === fl.serviceId); if (!s) return;
+      picked.current = true; preset.current = true; setService(s); setStaffId(fl.staffId); setDate(fl.date);
+      if (fl.slotStart) setPendingSlot(fl.slotStart);
+    });
+  }, [b, serviceParam]);
+  const [pendingSlot, setPendingSlot] = useState<string | null>(null);
+  useEffect(() => { if (pendingSlot && slots) { const m = slots.find((x) => x.slot_start === pendingSlot); if (m) setSlot(m); setPendingSlot(null); } }, [pendingSlot, slots]);
+  useEffect(() => { if (b && service) saveFlow(b.id, { serviceId: service.id, staffId, date, slotStart: slot?.slot_start ?? null }); }, [b, service, staffId, date, slot]);
+  // Preferences draft per business + service, kept on the phone until the booking is made.
+  useEffect(() => {
+    if (!b || !service) return; draftReady.current = false;
+    fetchServiceCategory(service.id).then(setCategory);
+    loadDraft(b.id, service.id).then((d) => { setDraft(d ?? emptyDraft()); if (d && draftHasContent(d)) setPrefOpen(true); draftReady.current = true; });
+  }, [b, service]);
+  useEffect(() => { if (b && service && draftReady.current) saveDraft(b.id, service.id, draft); }, [b, service, draft]);
 
   const staff = staffQ.data ?? [];
   const eligible = useMemo(() => (service ? staff.filter((m) => !svcStaff.data?.[service.id] || svcStaff.data[service.id].includes(m.id)) : []), [service, staff, svcStaff.data]);
@@ -106,6 +132,20 @@ export default function Book() {
   const deposit = depositFor(price, settings.data);
   const paused = settings.data?.bookings_paused || settings.data?.instant_booking_enabled === false;
 
+  /** Written only now that the booking exists. Nothing here can fail the booking: problems are reported, never thrown. */
+  async function savePreferencesAfterBooking(appointmentId: string) {
+    const posts = [...new Set([...(postId && attachedPost.data && attachedPost.data.business_id === b!.id ? [postId] : []), ...draft.postIds])];
+    let problem = false;
+    try { if (posts.length || draft.refIds.length) await attachBookingReferences(appointmentId, posts, draft.refIds); } catch { problem = true; }
+    for (const g of draft.designIds) { try { await shareWithBooking(appointmentId, g); } catch { problem = true; } }
+    if (draft.styles.length || Object.keys(draft.options).length || draft.expectation || draft.notes.trim() || imageCount(draft) > 0) {
+      const sv = await savePreferences(appointmentId, draft); if (!sv.ok) problem = true;
+    }
+    if (service) { await clearDraft(b!.id, service.id); }
+    await clearFlow(b!.id);
+    if (problem) Alert.alert("Booking confirmed", "Your booking is confirmed, but some preferences couldn't be saved. You can add them from your booking page.");
+  }
+
   async function confirm() {
     if (!service || !slot || !session) return;
     setBusy(true); setError(undefined); setAlts([]);
@@ -118,7 +158,7 @@ export default function Book() {
       return;
     }
     // Attach the look only now that the booking exists. If payment later fails or the booking is cancelled, the database removes it.
-    if (r.appointment_id) await attachBookingReferences(r.appointment_id, postId && attachedPost.data && attachedPost.data.business_id === b!.id ? [postId] : [], refIds);
+    if (r.appointment_id) await savePreferencesAfterBooking(r.appointment_id);
     if (r.requires_payment && r.appointment_id) {
       const co = await startCheckout(r.appointment_id);
       if ("error" in co) {
@@ -184,28 +224,23 @@ export default function Book() {
           {deposit > 0 && <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 4 }}><Text style={{ color: c.stone }}>{deposit >= price ? "Pay now" : "Deposit now"}</Text><Text>{formatPHP(deposit)}</Text></View>}
           {deposit > 0 && deposit < price && <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 4 }}><Text style={{ color: c.stone }}>Pay at the business</Text><Text>{formatPHP(price - deposit)}</Text></View>}
         </View>
-        {h("YOUR REFERENCE (OPTIONAL)")}
+        {h("PREFERENCES (OPTIONAL)")}
         {attachedPost.data && attachedPost.data.business_id === b.id && postId && (
           <View style={{ flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: c.line, backgroundColor: c.paper, padding: 8, marginBottom: 8 }}>
             <Image source={{ uri: attachedPost.data.image_url }} style={{ width: 56, height: 72, backgroundColor: c.sand }} />
             <Text style={{ flex: 1, marginHorizontal: 10 }} numberOfLines={2}>{attachedPost.data.title ?? "Inspiration post"}</Text>
             <Pressable onPress={() => setPostId(null)} accessibilityLabel="Remove this look"><Text style={{ color: c.stone, padding: 8 }}>Remove</Text></Pressable>
           </View>)}
-        {pickRefs ? (
+        {prefOpen ? (
           <View>
-            {myRefs.loading ? <ActivityIndicator /> : (myRefs.data ?? []).length === 0 ? <Text style={{ color: c.stone, fontSize: 13 }}>You haven&apos;t saved any photos of your own yet.</Text> :
-              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                {(myRefs.data ?? []).map((r) => {
-                  const on = refIds.includes(r.id);
-                  return (
-                    <Pressable key={r.id} onPress={() => setRefIds((x) => on ? x.filter((i) => i !== r.id) : x.length >= 5 ? x : [...x, r.id])} style={{ marginRight: 8, borderWidth: 2, borderColor: on ? c.ink : "transparent" }}>
-                      {r.url ? <Image source={{ uri: r.url }} style={{ width: 72, height: 92, backgroundColor: c.sand }} /> : <View style={{ width: 72, height: 92, backgroundColor: c.sand }} />}
-                    </Pressable>);
-                })}
-              </ScrollView>}
-            <Text style={{ fontSize: 12, color: c.stone, marginTop: 6, lineHeight: 17 }}>Up to 5. Photos you pick are shared with {b.name} for this booking only. They lose access if you remove them or the booking ends without payment.</Text>
-          </View>) :
-          <Pressable onPress={() => setPickRefs(true)}><Text style={{ textDecorationLine: "underline" }}>Attach photos of my own</Text></Pressable>}
+            <PreferencesForm businessId={b.id} businessName={b.name} category={category} draft={draft} onChange={setDraft} />
+            <Pressable onPress={() => { setPrefOpen(false); }} accessibilityRole="button"><Text style={{ marginTop: 12, color: c.stone, textDecorationLine: "underline" }}>Hide (your choices are kept)</Text></Pressable>
+          </View>) : (
+          <View style={{ borderWidth: 1, borderColor: c.line, backgroundColor: c.paper, borderRadius: 14, padding: 14 }}>
+            <Text style={{ fontSize: 16, color: c.ink }}>Your Appointment Preferences</Text>
+            <Text style={{ color: c.stone, marginTop: 4, fontSize: 13, lineHeight: 19 }}>Let your professional know what you have in mind before your appointment. You can skip this.{draftHasContent(draft) ? " Your choices are saved." : ""}</Text>
+            <Pressable onPress={() => setPrefOpen(true)} accessibilityRole="button" style={{ marginTop: 10 }}><Text style={{ textDecorationLine: "underline", color: c.ink }}>{draftHasContent(draft) ? "Review preferences" : "Add preferences"}</Text></Pressable>
+          </View>)}
         <TextInput value={notes} onChangeText={setNotes} placeholder="Notes for the business (optional)" placeholderTextColor="#9a928a" multiline
           style={{ minHeight: 64, borderWidth: 1, borderColor: c.line, backgroundColor: c.paper, padding: 12, marginTop: 10, textAlignVertical: "top" }} />
         {settings.data && <Text style={{ fontSize: 12, color: c.stone, marginTop: 8, lineHeight: 18 }}>

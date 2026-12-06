@@ -5,6 +5,7 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, Switch, Text, TextInpu
 import { Button, Card, Display, Eyebrow, Input, Notice, Page, PageTitle, SectionLabel } from "../../src/components/biz";
 import { formatHM, formatPHP } from "../../src/config/locale";
 import { addService, fetchBusinessInfo, fetchBusinessServices, fetchHours, removeService, saveHours, toggleService, updateBusinessInfo, type Hours } from "../../src/lib/data";
+import { PreferenceOptionsSettings } from "../../src/components/PreferenceOptionsSettings";
 import { useAsync } from "../../src/lib/hooks";
 import { c } from "../../src/theme";
 
@@ -99,6 +100,8 @@ export default function Workspace({ only }: { only?: Part[] } = {}) {
         </View>
         <Button title="Add service" variant="secondary" onPress={newService} />
       </Section>}
+
+      {show("services") && <Section title="Appointment preferences"><PreferenceOptionsSettings businessId={String(id)} /></Section>}
 
       {show("hours") && <Section title="Opening hours (Philippine time)">
         {hours.map((h, i) => (
