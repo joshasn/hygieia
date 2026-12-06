@@ -12,6 +12,10 @@
   --color-clay-dark: #7c4533;
   --color-sage: #5d6b5a;
   --color-danger: #a23b2c;
+  --color-forest: #2f4a3a;    /* primary brand green (home) */
+  --color-forest-dark: #243a2d;
+  --color-forest-soft: #e3e9e1;
+  --color-gold: #b39a5f;
 
   --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
   --font-sans: ui-sans-serif, -apple-system, "Helvetica Neue", "Segoe UI", Arial, sans-serif;
