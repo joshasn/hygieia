@@ -81,6 +81,7 @@ export default function DesignScreen() {
         <Text style={{ color: c.stone, fontSize: 12, marginTop: 6 }}>Created {new Date(g.created_at).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" })}</Text>
         {err && <Notice kind="error">{err}</Notice>}
 
+        {ok && <View style={{ marginTop: 16 }}><Button title="Find a professional for this look" onPress={() => router.push({ pathname: "/match", params: { generation: g.id } })} /></View>}
         {ok && (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 16 }}>
             <Chip label={saved ? "Saved ♥" : "Save"} on={saved} onPress={toggleSaved} />
