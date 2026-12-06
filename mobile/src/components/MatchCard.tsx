@@ -8,13 +8,13 @@ import { c, serif } from "../theme";
 import { Photo } from "./ui";
 
 /** One matched professional: their real work, real services and prices, and why they matched. No guarantees implied. */
-export const MatchCard = memo(function MatchCard({ m, post, seed = 0 }: { m: Match; post?: string; seed?: number }) {
+export const MatchCard = memo(function MatchCard({ m, post, generation, seed = 0 }: { m: Match; post?: string; generation?: string; seed?: number }) {
   const router = useRouter();
   const [next, setNext] = useState<string | null>(null);
   const first = m.services[0];
   useEffect(() => { let live = true; if (first) nextSlot(m.business_id, first.id).then((t) => live && setNext(t)).catch(() => {}); return () => { live = false; }; }, [m.business_id, first?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const profile = () => router.push({ pathname: "/b/[slug]", params: { slug: m.slug } });
-  const book = (serviceId?: string) => router.push({ pathname: "/book/[slug]", params: { slug: m.slug, ...(serviceId ? { service: serviceId } : {}), ...(post ? { post } : {}) } });
+  const book = (serviceId?: string) => router.push({ pathname: "/book/[slug]", params: { slug: m.slug, ...(serviceId ? { service: serviceId } : {}), ...(post ? { post } : {}), ...(generation ? { generation } : {}) } });
   const labels = reasonLabels(m.reasons);
   const dist = distanceLabel(m.distance_km);
   return (

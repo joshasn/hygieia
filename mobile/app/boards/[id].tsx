@@ -99,6 +99,7 @@ export default function BoardScreen() {
           <View style={{ backgroundColor: c.ivory, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 20, paddingBottom: 34 }}>
             {sel?.generation_id && sel.available && <Row icon="sparkles-outline" label="Open AI design" onPress={() => { const g = sel.generation_id!; setSel(null); router.push({ pathname: "/studio/design/[id]", params: { id: g } }); }} />}
             {sel?.post_id && sel.available && <Row icon="open-outline" label="Open design" onPress={() => { const p = sel.post_id!; setSel(null); router.push({ pathname: "/inspiration/[id]", params: { id: p } }); }} />}
+            {sel?.available && (sel.post_id || sel.generation_id) && <Row icon="search-outline" label="Find a professional for this look" onPress={() => { const it = sel!; setSel(null); router.push({ pathname: "/match", params: it.post_id ? { post: it.post_id } : { generation: it.generation_id! } }); }} />}
             {sel?.available && <Row icon="image-outline" label="Use as board cover" onPress={() => { const i = sel!.item_id; setSel(null); run(() => updateBoard(id, { cover_item_id: i })); }} />}
             <Row icon="arrow-back-outline" label="Move earlier" onPress={() => move(sel!, -1)} />
             <Row icon="arrow-forward-outline" label="Move later" onPress={() => move(sel!, 1)} />

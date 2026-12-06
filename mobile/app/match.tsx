@@ -12,7 +12,7 @@ import { getGeneration } from "../src/lib/studio";
 import { c, serif } from "../src/theme";
 
 const PAGE = 8;
-type Look = { image: string | null; title: string; category: string | null; terms: string[]; post?: string; ai: boolean };
+type Look = { image: string | null; title: string; category: string | null; terms: string[]; post?: string; generation?: string; ai: boolean };
 
 /**
  * "Find a professional for this look". The look is a published post or one of the customer's own AI Studio designs.
@@ -40,7 +40,7 @@ export default function MatchScreen() {
       let l: Look | null = null;
       try {
         if (post) { const p = await fetchPost(post); if (p) l = { image: p.image_url, title: p.title ?? p.style_name ?? "This look", category: p.category_slug, terms: p.tags, post: p.id, ai: false }; }
-        else if (generation) { const g = await getGeneration(generation); if (g) l = { image: g.url ?? null, title: g.title ?? "Your design", category: g.category, terms: termsFromPreferences(g.preferences), ai: true }; }
+        else if (generation) { const g = await getGeneration(generation); if (g) l = { image: g.url ?? null, title: g.title ?? "Your design", category: g.category, terms: termsFromPreferences(g.preferences), generation: g.id, ai: true }; }
         else if (category) l = { image: null, title: "", category, terms: terms ? terms.split(",") : [], ai: false };
       } catch { /* shown as not available below */ }
       if (!live) return;
@@ -79,7 +79,7 @@ export default function MatchScreen() {
               <Button title="Browse all professionals" variant="secondary" onPress={() => router.push({ pathname: "/discover", params: cat ? { category: cat } : {} })} />
             </View>
           ) : <>
-            {items.map((m, i) => <MatchCard key={m.business_id} m={m} post={look.post} seed={i} />)}
+            {items.map((m, i) => <MatchCard key={m.business_id} m={m} post={look.post} generation={look.generation} seed={i} />)}
             {!done && <Pressable onPress={showMore} accessibilityRole="button" style={{ minHeight: 46, alignItems: "center", justifyContent: "center" }}>{more ? <ActivityIndicator color={c.forest} /> : <Text style={{ color: c.forest, fontWeight: "600" }}>Show more</Text>}</Pressable>}
             {!!err && <Text style={{ color: c.danger, textAlign: "center", marginTop: 8 }}>{err}</Text>}
           </>}

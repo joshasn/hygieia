@@ -26,7 +26,7 @@ function depositFor(price: number, s: { deposit_type: string; deposit_value: num
 }
 
 export default function Book() {
-  const { slug, post: postParam, service: serviceParam } = useLocalSearchParams<{ slug: string; post?: string; service?: string }>();
+  const { slug, post: postParam, service: serviceParam, generation: genParam } = useLocalSearchParams<{ slug: string; post?: string; service?: string; generation?: string }>();
   const router = useRouter();
   const { session, loading: authLoading } = useAuth();
   const biz = useAsync(() => fetchBusiness(String(slug)), [slug]);
@@ -41,6 +41,10 @@ export default function Book() {
   const attachedPost = useAsync(() => (postId ? fetchPost(postId) : Promise.resolve(null)), [postId]);
   // Optional pre-appointment preferences (style, options, reference images, notes). Skippable; never needed to book.
   const [draft, setDraft] = useState<Draft>(emptyDraft());
+  // Private images (own photos and AI designs) are shared with the business only after an explicit yes.
+  const [shareOk, setShareOk] = useState(false);
+  const privateCount = draft.refIds.length + draft.designIds.length;
+  useEffect(() => { if (privateCount === 0) setShareOk(false); }, [privateCount]);
   const [prefOpen, setPrefOpen] = useState(false);
   const [category, setCategory] = useState("other");
   const draftReady = useRef(false);
@@ -82,8 +86,13 @@ export default function Book() {
   useEffect(() => {
     if (!b || !service) return; draftReady.current = false;
     fetchServiceCategory(service.id).then(setCategory);
-    loadDraft(b.id, service.id).then((d) => { setDraft(d ?? emptyDraft()); if (d && draftHasContent(d)) setPrefOpen(true); draftReady.current = true; });
-  }, [b, service]);
+    loadDraft(b.id, service.id).then((d) => {
+      // A design coming from "Find a professional for this look" is attached as a private reference (still needs the customer's consent below).
+      const base = d ?? emptyDraft(); const gid = genParam ? String(genParam) : null;
+      const next = gid && !base.designIds.includes(gid) ? { ...base, designIds: [...base.designIds, gid] } : base;
+      setDraft(next); if (draftHasContent(next)) setPrefOpen(true); draftReady.current = true;
+    });
+  }, [b, service, genParam]);
   useEffect(() => { if (b && service && draftReady.current) saveDraft(b.id, service.id, draft); }, [b, service, draft]);
 
   const staff = staffQ.data ?? [];
@@ -134,10 +143,12 @@ export default function Book() {
 
   /** Written only now that the booking exists. Nothing here can fail the booking: problems are reported, never thrown. */
   async function savePreferencesAfterBooking(appointmentId: string) {
-    const posts = [...new Set([...(postId && attachedPost.data && attachedPost.data.business_id === b!.id ? [postId] : []), ...draft.postIds])];
+    const posts = [...new Set([...(postId && attachedPost.data ? [postId] : []), ...draft.postIds])];
     let problem = false;
-    try { if (posts.length || draft.refIds.length) await attachBookingReferences(appointmentId, posts, draft.refIds); } catch { problem = true; }
-    for (const g of draft.designIds) { try { await shareWithBooking(appointmentId, g); } catch { problem = true; } }
+    // Private images go to the business only with the customer's explicit agreement (the booking button is disabled without it; this is a second guard).
+    const refs = shareOk ? draft.refIds : [];
+    try { if (posts.length || refs.length) await attachBookingReferences(appointmentId, posts, refs); } catch { problem = true; }
+    for (const g of shareOk ? draft.designIds : []) { try { await shareWithBooking(appointmentId, g); } catch { problem = true; } }
     if (draft.styles.length || Object.keys(draft.options).length || draft.expectation || draft.notes.trim() || imageCount(draft) > 0) {
       const sv = await savePreferences(appointmentId, draft); if (!sv.ok) problem = true;
     }
@@ -225,7 +236,7 @@ export default function Book() {
           {deposit > 0 && deposit < price && <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 4 }}><Text style={{ color: c.stone }}>Pay at the business</Text><Text>{formatPHP(price - deposit)}</Text></View>}
         </View>
         {h("PREFERENCES (OPTIONAL)")}
-        {attachedPost.data && attachedPost.data.business_id === b.id && postId && (
+        {attachedPost.data && postId && (
           <View style={{ flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: c.line, backgroundColor: c.paper, padding: 8, marginBottom: 8 }}>
             <Image source={{ uri: attachedPost.data.image_url }} style={{ width: 56, height: 72, backgroundColor: c.sand }} />
             <Text style={{ flex: 1, marginHorizontal: 10 }} numberOfLines={2}>{attachedPost.data.title ?? "Inspiration post"}</Text>
@@ -255,8 +266,15 @@ export default function Book() {
         <View style={{ flexDirection: "row", flexWrap: "wrap" }}>{alts.map((a) => chip(`${formatManilaDay(manilaDateOf(a.slot_start))} ${hm(a.slot_start)}`, false, () => { picked.current = true; setDate(manilaDateOf(a.slot_start)); setSlot(a); setError(undefined); setAlts([]); }, a.slot_start + (a.staff_id ?? "")))}</View>
       </>}
 
+      {(postId || privateCount > 0) && (
+        <Text style={{ fontSize: 12, color: c.stone, lineHeight: 18, marginTop: 10 }}>Your professional will look at this reference before your appointment. If it needs a different service or more time, they&apos;ll contact you. Your booked service, price and time don&apos;t change automatically.</Text>)}
+      {privateCount > 0 && b && (
+        <Pressable onPress={() => setShareOk((v) => !v)} accessibilityRole="checkbox" accessibilityState={{ checked: shareOk }} style={{ flexDirection: "row", gap: 10, marginTop: 12, padding: 12, borderWidth: 1, borderColor: shareOk ? c.sage : c.line, backgroundColor: c.paper, borderRadius: 12 }}>
+          <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: c.sage, backgroundColor: shareOk ? c.sage : "transparent", alignItems: "center", justifyContent: "center" }}>{shareOk && <Text style={{ color: c.ivory, fontSize: 13 }}>✓</Text>}</View>
+          <Text style={{ flex: 1, color: c.ink, fontSize: 13, lineHeight: 19 }}>I agree to share {privateCount === 1 ? "this private image" : `these ${privateCount} private images`} with {b.name} for this appointment. Only {b.name} and the professional assigned to me can see {privateCount === 1 ? "it" : "them"}, and I can remove {privateCount === 1 ? "it" : "them"} later. AI-generated designs are concepts, not a professional&apos;s work.</Text>
+        </Pressable>)}
       <View style={{ height: 14 }} />
-      <Button title={busy ? "Booking…" : deposit > 0 ? `Pay ${formatPHP(deposit)} & book` : "Confirm booking"} onPress={confirm} disabled={busy || !service || !slot || !!paused} />
+      <Button title={busy ? "Booking…" : deposit > 0 ? `Pay ${formatPHP(deposit)} & book` : "Confirm booking"} onPress={confirm} disabled={busy || !service || !slot || !!paused || (privateCount > 0 && !shareOk)} />
       <Text style={{ fontSize: 12, color: c.stone, marginTop: 8 }}>{deposit > 0 ? "Your time is held for a few minutes while you pay. The booking is confirmed only after your payment is verified." : "No approval needed — your appointment is confirmed instantly."}</Text>
     </ScrollView>
   );
