@@ -10,6 +10,7 @@ import { HOME_CATEGORIES, stylesFor } from "../../src/config/home";
 import { useAuth } from "../../src/lib/auth";
 import { savedPostIds } from "../../src/lib/boards";
 import { clearHomeCache, fetchPopularNear, fetchRecommended, fetchTrending, loadPlace, loadRecent, preferredCategories, savePlace, unreadCount, type HomePlace, type Recent } from "../../src/lib/home";
+import { fetchMyStyle, rankByTerms, styleTerms } from "../../src/lib/mystyle";
 import { PAGE_SIZE, type Post, recordEvents } from "../../src/lib/inspiration-browse";
 import { c, serif } from "../../src/theme";
 
@@ -30,9 +31,9 @@ export default function Home() {
   const pick = (p: { lat: number; lng: number; label: string }, source: "gps" | "manual") => { const hp = { ...p, source }; setPlace(hp); savePlace(hp); setPicking(false); };
 
   // personalization + small bits of state
-  const [preferred, setPreferred] = useState<string[]>([]); const [recent, setRecent] = useState<Recent[]>([]); const [unread, setUnread] = useState(0);
+  const [terms, setTerms] = useState<string[]>([]); const [preferred, setPreferred] = useState<string[]>([]); const [recent, setRecent] = useState<Recent[]>([]); const [unread, setUnread] = useState(0);
   useFocusEffect(useCallback(() => {
-    loadRecent().then(setRecent); preferredCategories(uid).then(setPreferred).catch(() => {});
+    loadRecent().then(setRecent); (uid ? fetchMyStyle().then((m) => setTerms(styleTerms(m))).catch(() => {}) : setTerms([])); preferredCategories(uid).then(setPreferred).catch(() => {});
     if (uid) unreadCount(uid).then(setUnread).catch(() => {}); else setUnread(0);
   }, [uid]));
 
@@ -73,7 +74,8 @@ export default function Home() {
     if (!q && !busy.current && !done && !err && !loading && contentOffset.y + layoutMeasurement.height > contentSize.height - 700) load(false);
   };
 
-  const cols = useMemo(() => splitColumns(posts), [posts]);
+  // With no style filter picked, looks that mention what the customer chose in My Style come first. Nothing is hidden or added.
+  const cols = useMemo(() => splitColumns(style ? posts : rankByTerms(posts, (p) => [p.title, p.style_name, p.category_name, p.parent_category_name, ...p.tags].filter(Boolean).join(" "), terms)), [posts, style, terms]);
   const openCategory = (slug: string) => router.push({ pathname: "/discover", params: { category: slug } });
   const styles = stylesFor(cat);
   const searching = q.length > 1;

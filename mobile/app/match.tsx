@@ -8,6 +8,8 @@ import { businessCategoryFor } from "../src/config/home";
 import { loadPlace } from "../src/lib/home";
 import { fetchPost } from "../src/lib/inspiration-browse";
 import { Match, matchProfessionals, termsFromPreferences } from "../src/lib/matching";
+import { fetchMyStyle, styleTerms } from "../src/lib/mystyle";
+import { useAuth } from "../src/lib/auth";
 import { getGeneration } from "../src/lib/studio";
 import { c, serif } from "../src/theme";
 
@@ -20,7 +22,7 @@ type Look = { image: string | null; title: string; category: string | null; term
  */
 export default function MatchScreen() {
   const { post, generation, category, terms } = useLocalSearchParams<{ post?: string; generation?: string; category?: string; terms?: string }>();
-  const router = useRouter();
+  const router = useRouter(); const { session } = useAuth(); const uid = session?.user.id;
   const [look, setLook] = useState<Look | null>(null); const [items, setItems] = useState<Match[]>([]);
   const [loading, setLoading] = useState(true); const [more, setMore] = useState(false); const [done, setDone] = useState(false); const [err, setErr] = useState<string | null>(null);
   const [near, setNear] = useState<{ lat: number; lng: number } | null>(null);
@@ -43,13 +45,15 @@ export default function MatchScreen() {
         else if (generation) { const g = await getGeneration(generation); if (g) l = { image: g.url ?? null, title: g.title ?? "Your design", category: g.category, terms: termsFromPreferences(g.preferences), generation: g.id, ai: true }; }
         else if (category) l = { image: null, title: "", category, terms: terms ? terms.split(",") : [], ai: false };
       } catch { /* shown as not available below */ }
+      // Signed-in customers who allow it: their My Style words also count towards matching portfolios.
+      if (l && uid) { const my = await fetchMyStyle().catch(() => null); l = { ...l, terms: [...new Set([...l.terms, ...styleTerms(my, 4)])] }; }
       if (!live) return;
       setLook(l);
       if (l) await run(l, 0, n);
       if (live) setLoading(false);
     })();
     return () => { live = false; };
-  }, [post, generation, category, terms, run]);
+  }, [post, generation, category, terms, run, uid]);
 
   const showMore = async () => { if (!look || more) return; setMore(true); await run(look, items.length, near); setMore(false); };
   const cat = businessCategoryFor(look?.category);

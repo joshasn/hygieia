@@ -5,6 +5,7 @@ import { fetchFavoriteBusinesses } from "./data";
 import { DEFAULT_FILTERS, fetchNearby, type NearbyItem } from "./discovery";
 import { PAGE_SIZE, browsePosts, similarPosts, type Post } from "./inspiration-browse";
 import type { Place } from "./location";
+import { fetchMyStyle } from "./mystyle";
 
 // ─── small in-memory cache (stale-while-revalidate for the Home screen) ───
 const store = new Map<string, { at: number; data: unknown }>();
@@ -72,6 +73,7 @@ export async function savePlace(p: HomePlace | null) { try { if (p && p.source =
 const RECENT = "recent-posts";
 export type Recent = { id: string; image_url: string; title: string | null; category_slug: string | null };
 export async function loadRecent(): Promise<Recent[]> { try { const s = await AsyncStorage.getItem(RECENT); return s ? (JSON.parse(s) as Recent[]) : []; } catch { return []; } }
+export async function clearRecent() { try { await AsyncStorage.removeItem(RECENT); } catch { /* best effort */ } }
 export async function pushRecent(p: Post) {
   try {
     const cur = (await loadRecent()).filter((r) => r.id !== p.id);
@@ -83,6 +85,9 @@ export async function preferredCategories(userId: string | null): Promise<string
   const slugs: string[] = [];
   for (const r of await loadRecent()) { const b = businessCategoryFor(r.category_slug); if (b) slugs.push(b); }
   if (userId) {
+    // What the customer chose in My Style counts most, and only while they allow it.
+    const mine = await fetchMyStyle().catch(() => null);
+    if (mine?.use_for_personalization) for (const k of mine.categories) slugs.push(k, k, k);
     const favs = await fetchFavoriteBusinesses(userId).catch(() => []);
     if (favs.length) {
       const { data } = await supabase.from("business_listings").select("category_slugs").in("id", favs.map((f) => f.id));

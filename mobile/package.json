@@ -21,7 +21,8 @@
     "eas:preview": "eas build --profile preview --platform all",
     "test:preferences": "node --test src/lib/preferences-core.test.ts",
     "test:home": "node --test src/lib/home.test.ts",
-    "test:matching": "node --test src/lib/matching-core.test.ts"
+    "test:matching": "node --test src/lib/matching-core.test.ts",
+    "test:mystyle": "node --test src/lib/mystyle-core.test.ts"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",

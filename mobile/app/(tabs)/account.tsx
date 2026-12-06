@@ -54,6 +54,7 @@ export default function Account() {
 
             <Text style={{ marginTop: 28, marginBottom: 8, fontSize: 11, letterSpacing: 2, color: c.stone }}>PROFILE & SETTINGS</Text>
             {([
+              ["My Style", "Your favorite looks, colors and services", () => router.push("/my-style")],
               ["Personal information", session.user.email ?? "", () => Alert.alert("Personal information", `Name: ${session.user.user_metadata?.full_name || "—"}\nEmail: ${session.user.email}\n\nEditing your profile details is coming soon.`)],
               ["Saved payment methods", "Available once online payments launch", () => Alert.alert("Saved payment methods", "Cards, GCash and Maya will be saved here after online payments are available. Nothing is stored yet.")],
               ["Notification settings", unread > 0 ? `${unread} unread` : "View your notifications", () => router.push("/notifications")],
