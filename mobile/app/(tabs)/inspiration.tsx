@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Image, NativeScrollEvent, NativeSyntheticEvent, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, NativeScrollEvent, NativeSyntheticEvent, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button, Display, Eyebrow, Notice } from "../../src/components/ui";
 import { useAuth } from "../../src/lib/auth";
@@ -10,37 +10,10 @@ import { savedPostIds } from "../../src/lib/boards";
 import * as ImagePicker from "expo-image-picker";
 import { NearMe, PAGE_SIZE, Post, Topic, browsePosts, fetchTopics, recordEvents, searchByImage, searchByText, visualSearchEnabled } from "../../src/lib/inspiration-browse";
 import { PH_AREAS, getCurrentPosition } from "../../src/lib/location";
-import { c, serif } from "../../src/theme";
+import { Chip, FeedSkeleton as Skeleton, InspirationCard, splitColumns } from "../../src/components/InspirationCard";
+import { c } from "../../src/theme";
 
 /** Pinterest-style discovery of published business portfolio work. Real data only. */
-const ratio = (id: string) => [1.25, 1.5, 1.0, 1.35, 1.65][[...id].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 5]; // staggered heights (cover-cropped)
-
-function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, marginRight: 8, backgroundColor: on ? c.ink : c.paper, borderWidth: 1, borderColor: on ? c.ink : c.line }}>
-      <Text style={{ color: on ? c.ivory : c.ink, fontSize: 13, fontWeight: "500" }}>{label}</Text>
-    </Pressable>);
-}
-
-function Card({ p, saved, onSave, onPress }: { p: Post; saved: boolean; onSave: () => void; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} style={{ marginBottom: 12 }}>
-      <View style={{ borderRadius: 16, overflow: "hidden", backgroundColor: c.sand }}>
-        <Image source={{ uri: p.image_url }} style={{ width: "100%", aspectRatio: 1 / ratio(p.id) }} resizeMode="cover" />
-        {p.media_type === "video" && <Ionicons name="play-circle" size={26} color="#fff" style={{ position: "absolute", top: 8, left: 8 }} />}
-        <Pressable onPress={onSave} hitSlop={6} accessibilityLabel={saved ? "Saved. Change boards" : "Save to a board"}
-          style={{ position: "absolute", top: 8, right: 8, width: 34, height: 34, borderRadius: 17, backgroundColor: "rgba(255,255,255,0.92)", alignItems: "center", justifyContent: "center" }}>
-          <Ionicons name={saved ? "bookmark" : "bookmark-outline"} size={18} color={saved ? c.clay : c.ink} /></Pressable>
-      </View>
-      <Text style={{ fontFamily: serif, fontSize: 14, color: c.ink, marginTop: 6 }} numberOfLines={2}>{p.title ?? p.category_name ?? "Style"}</Text>
-      <Text style={{ fontSize: 12, color: c.stone }} numberOfLines={1}>{p.business_name}{p.distance_km != null ? ` · within ${p.distance_km} km` : ""}</Text>
-    </Pressable>);
-}
-
-function Skeleton() {
-  return <View style={{ flexDirection: "row", gap: 12 }}>{[0, 1].map((col) => <View key={col} style={{ flex: 1 }}>{[1.4, 1.1, 1.6].map((r, i) => <View key={i} style={{ aspectRatio: 1 / (r + col * 0.15), borderRadius: 16, backgroundColor: c.sand, marginBottom: 12 }} />)}</View>)}</View>;
-}
-
 export default function Inspiration() {
   const router = useRouter(); const { session } = useAuth();
   const [saving, setSaving] = useState<string | null>(null); const [saved, setSaved] = useState<Set<string>>(new Set());
@@ -106,7 +79,7 @@ export default function Inspiration() {
   const tops = useMemo(() => topics.filter((t) => !t.parent_id), [topics]);
   const subs = useMemo(() => { const parent = tops.find((t) => t.slug === top); return parent ? topics.filter((t) => t.parent_id === parent.id) : []; }, [topics, tops, top]);
   const shown = visual ? visual.posts : posts;
-  const cols = useMemo(() => { const a: Post[] = [], b: Post[] = []; let ha = 0, hb = 0; for (const p of shown) { const h = ratio(p.id); if (ha <= hb) { a.push(p); ha += h; } else { b.push(p); hb += h; } } return [a, b]; }, [shown]);
+  const cols = useMemo(() => splitColumns(shown), [shown]);
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
@@ -181,7 +154,7 @@ export default function Inspiration() {
           {vBusy ? <View style={{ paddingVertical: 40 }}><ActivityIndicator /><Text style={{ color: c.stone, textAlign: "center", marginTop: 10 }}>Finding similar work…</Text></View>
           : visual ? (visual.posts.length === 0 ? <Notice>{near ? `No published work that looks like that within ${near.radiusKm} km yet. Try a larger radius, another area, or clear “Near me”.` : "No published work looks like that yet. Visually similar results are suggestions, not exact matches."}</Notice> : (
             <View style={{ flexDirection: "row", gap: 12 }}>
-              {cols.map((col, i) => <View key={i} style={{ flex: 1 }}>{col.map((p) => <Card key={p.id} p={p} saved={saved.has(p.id)} onSave={() => save(p)} onPress={() => open(p)} />)}</View>)}
+              {cols.map((col, i) => <View key={i} style={{ flex: 1 }}>{col.map((p) => <InspirationCard key={p.id} p={p} saved={saved.has(p.id)} onSave={save} onPress={open} />)}</View>)}
             </View>))
           : loading ? <Skeleton /> : err ? (
             <View><Notice kind="error">{err}</Notice><Button title="Try again" variant="secondary" onPress={() => load(true, 0)} /></View>
@@ -193,7 +166,7 @@ export default function Inspiration() {
             </View>
           ) : (
             <View style={{ flexDirection: "row", gap: 12 }}>
-              {cols.map((col, i) => <View key={i} style={{ flex: 1 }}>{col.map((p) => <Card key={p.id} p={p} saved={saved.has(p.id)} onSave={() => save(p)} onPress={() => open(p)} />)}</View>)}
+              {cols.map((col, i) => <View key={i} style={{ flex: 1 }}>{col.map((p) => <InspirationCard key={p.id} p={p} saved={saved.has(p.id)} onSave={save} onPress={open} />)}</View>)}
             </View>)}
           {more && <ActivityIndicator style={{ marginTop: 12 }} />}
         </View>

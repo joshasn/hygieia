@@ -1,61 +1,153 @@
-import { Link, useRouter } from "expo-router";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, Image, NativeScrollEvent, NativeSyntheticEvent, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { WorkspaceSelector } from "../../src/components/WorkspaceSelector";
-import { BusinessCard } from "../../src/components/BusinessCard";
-import { Display, Eyebrow, Notice, Photo } from "../../src/components/ui";
-import { CATEGORIES, SITE } from "../../src/config/site";
-import { fetchListings } from "../../src/lib/data";
-import { useAsync } from "../../src/lib/hooks";
+import { Chip, FeedSkeleton, InspirationCard, splitColumns } from "../../src/components/InspirationCard";
+import { SaveSheet } from "../../src/components/SaveSheet";
+import { HomeSearchResults } from "../../src/components/home/Search";
+import { AiStudioPromo, CategoryShortcuts, EmptyNote, HomeHeader, LocationPicker, ProRow, ProSkeleton, SectionError, SectionTitle, useLoad, ProCard } from "../../src/components/home/parts";
+import { HOME_CATEGORIES, stylesFor } from "../../src/config/home";
+import { useAuth } from "../../src/lib/auth";
+import { savedPostIds } from "../../src/lib/boards";
+import { clearHomeCache, fetchPopularNear, fetchRecommended, fetchTrending, loadPlace, loadRecent, preferredCategories, savePlace, unreadCount, type HomePlace, type Recent } from "../../src/lib/home";
+import { PAGE_SIZE, type Post, recordEvents } from "../../src/lib/inspiration-browse";
 import { c, serif } from "../../src/theme";
 
+const firstName = (u: { user_metadata?: Record<string, unknown>; email?: string } | undefined) => {
+  const n = (u?.user_metadata?.full_name ?? u?.user_metadata?.name) as string | undefined;
+  return n?.trim().split(/\s+/)[0] || null;
+};
+
+/** Inspiration-first home: look at beautiful work, then find the artist who did it. Guests can browse everything; saving and notifications need an account. */
 export default function Home() {
-  const router = useRouter();
-  const { data } = useAsync(fetchListings, []);
+  const router = useRouter(); const { session } = useAuth(); const uid = session?.user.id ?? null;
+  const [text, setText] = useState(""); const [q, setQ] = useState("");
+  useEffect(() => { const t = setTimeout(() => setQ(text.trim()), 350); return () => clearTimeout(t); }, [text]);
+
+  // location (chosen area is remembered; GPS stays in memory)
+  const [place, setPlace] = useState<HomePlace | null>(null); const [picking, setPicking] = useState(false);
+  useEffect(() => { loadPlace().then((p) => p && setPlace((cur) => cur ?? p)); }, []);
+  const pick = (p: { lat: number; lng: number; label: string }, source: "gps" | "manual") => { const hp = { ...p, source }; setPlace(hp); savePlace(hp); setPicking(false); };
+
+  // personalization + small bits of state
+  const [preferred, setPreferred] = useState<string[]>([]); const [recent, setRecent] = useState<Recent[]>([]); const [unread, setUnread] = useState(0);
+  useFocusEffect(useCallback(() => {
+    loadRecent().then(setRecent); preferredCategories(uid).then(setPreferred).catch(() => {});
+    if (uid) unreadCount(uid).then(setUnread).catch(() => {}); else setUnread(0);
+  }, [uid]));
+
+  // saving
+  const [saving, setSaving] = useState<string | null>(null); const [saved, setSaved] = useState<Set<string>>(new Set());
+  const refreshSaved = useCallback(() => { if (uid) savedPostIds().then(setSaved).catch(() => {}); else setSaved(new Set()); }, [uid]);
+  useEffect(() => { refreshSaved(); }, [refreshSaved]);
+  const onSave = useCallback((p: Post) => { if (!uid) router.push("/login"); else setSaving(p.id); }, [uid, router]);
+  const onOpen = useCallback((p: Post) => router.push({ pathname: "/inspiration/[id]", params: { id: p.id } }), [router]);
+
+  // trending feed: category + style filters, paged
+  const [cat, setCat] = useState<string | null>(null); const [style, setStyle] = useState<string | null>(null);
+  const [posts, setPosts] = useState<Post[]>([]); const [loading, setLoading] = useState(true); const [more, setMore] = useState(false); const [done, setDone] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const gen = useRef(0); const busy = useRef(false);
+  const load = useCallback(async (reset: boolean, force = false) => {
+    if (busy.current && !reset) return;
+    const g = reset ? ++gen.current : gen.current; busy.current = true; setErr(null);
+    if (reset) { setLoading(true); setDone(false); } else setMore(true);
+    try {
+      const offset = reset ? 0 : posts.length;
+      const rows = await fetchTrending(cat, style, offset, force);
+      if (g !== gen.current) return;
+      if (rows.length) recordEvents(rows.map((r) => r.id), "search_appearance");
+      setPosts((prev) => (reset ? rows : [...prev, ...rows.filter((r) => !prev.some((x) => x.id === r.id))])); if (rows.length < PAGE_SIZE) setDone(true);
+    } catch (e) { if (g === gen.current) setErr((e as Error)?.message ?? "Couldn't load looks."); }
+    finally { if (g === gen.current) { setLoading(false); setMore(false); } busy.current = false; }
+  }, [cat, style, posts.length]);
+  useEffect(() => { load(true); }, [cat, style]); // eslint-disable-line react-hooks/exhaustive-deps
+  const selectCat = (slug: string | null) => { setCat(slug); setStyle(null); };
+
+  const rec = useLoad(() => fetchRecommended(preferred, place), [preferred.join(","), place?.label, place?.lat]);
+  const near = useLoad(async () => (place ? fetchPopularNear(place) : []), [place?.label, place?.lat, place?.lng]);
+
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = async () => { setRefreshing(true); clearHomeCache(); await load(true, true); rec.reload(); near.reload(); setRefreshing(false); };
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
+    if (!q && !busy.current && !done && !err && !loading && contentOffset.y + layoutMeasurement.height > contentSize.height - 700) load(false);
+  };
+
+  const cols = useMemo(() => splitColumns(posts), [posts]);
+  const openCategory = (slug: string) => router.push({ pathname: "/discover", params: { category: slug } });
+  const styles = stylesFor(cat);
+  const searching = q.length > 1;
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.ivory }} edges={["top"]}>
-      <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
-        <Text style={{ fontFamily: serif, fontSize: 22, letterSpacing: 7, color: c.ink, textAlign: "center", paddingTop: 16, paddingBottom: 12 }}>{SITE.name}</Text>
-        <View style={{ paddingHorizontal: 20, paddingBottom: 14 }}><WorkspaceSelector label="Customer Mode" caption="Switch workspace" /></View>
-        <View>
-          <Photo seed={4} height={380} label="Hero photography — placeholder" />
-          <View style={{ position: "absolute", left: 20, right: 20, bottom: 24 }}>
-            <Text style={{ fontFamily: serif, fontSize: 44, lineHeight: 46, color: "#fff" }}>{SITE.tagline}</Text>
-            <Pressable onPress={() => router.push("/discover")} style={{ marginTop: 16, backgroundColor: c.paper, height: 50, justifyContent: "center", paddingHorizontal: 16 }}>
-              <Text style={{ color: c.stone }}>Search a business or service</Text>
-            </Pressable>
-          </View>
-        </View>
+      <ScrollView onScroll={onScroll} scrollEventThrottle={200} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: 48 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={c.forest} />}>
+        <HomeHeader name={firstName(session?.user)} unread={unread} query={text} onQuery={setText} onBell={() => router.push(uid ? "/notifications" : "/login")} />
 
-        <Pressable onPress={() => router.navigate("/studio")} accessibilityRole="button" style={{ marginHorizontal: 20, marginTop: 20, padding: 20, backgroundColor: c.ink }}>
-          <Text style={{ fontSize: 11, letterSpacing: 2.2, color: "rgba(250,247,242,0.7)" }}>HYGIEIA AI STUDIO</Text>
-          <Text style={{ fontFamily: serif, fontSize: 24, color: c.ivory, marginTop: 6 }}>Discover the look that feels like you.</Text>
-          <Text style={{ color: "rgba(250,247,242,0.75)", marginTop: 6 }}>Create original nail design concepts with AI →</Text>
-        </Pressable>
-        <View style={{ padding: 20 }}>
-          <Eyebrow>Explore</Eyebrow>
-          <Display size={28}>Categories</Display>
-        </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}>
-          {CATEGORIES.map((cat, i) => (
-            <Link key={cat.slug} href={{ pathname: "/discover", params: { category: cat.slug } }} asChild>
-              <Pressable style={{ width: 130 }}>
-                <Photo seed={i} height={170} label="" />
-                <Text style={{ fontFamily: serif, fontSize: 18, marginTop: 8, color: c.ink }}>{cat.name}</Text>
-                <Text style={{ fontSize: 11, color: c.stone }}>{cat.blurb}</Text>
-              </Pressable>
-            </Link>
-          ))}
-        </ScrollView>
+        {searching ? <HomeSearchResults q={q} saved={saved} onSave={onSave} onOpen={onOpen} onCategory={openCategory} /> : (
+          <>
+            <View style={{ marginTop: 22 }}>
+              <CategoryShortcuts onOpen={openCategory} />
+            </View>
 
-        <View style={{ padding: 20, paddingTop: 36 }}>
-          <Eyebrow>Featured</Eyebrow>
-          <Display size={28}>Professionals</Display>
-          {data?.source === "sample" && <Notice>Fictional sample listings — the database isn&apos;t set up yet.</Notice>}
-          {(data?.items ?? []).slice(0, 3).map((b, i) => <BusinessCard key={b.id} b={b} seed={i} />)}
-          {data?.source === "live" && data.items.length === 0 && <Text style={{ color: c.stone, marginTop: 12 }}>No businesses are published yet.</Text>}
-        </View>
+            {recent.length > 0 && (
+              <View style={{ marginTop: 28 }}>
+                <SectionTitle title="Recently viewed" />
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, gap: 10 }}>
+                  {recent.map((r) => (
+                    <Pressable key={r.id} onPress={() => router.push({ pathname: "/inspiration/[id]", params: { id: r.id } })} accessibilityRole="button" accessibilityLabel={r.title ?? "Recently viewed look"}>
+                      <ImageThumb uri={r.image_url} />
+                    </Pressable>))}
+                </ScrollView>
+              </View>)}
+
+            <View style={{ marginTop: 32 }}>
+              <SectionTitle eyebrow="Inspiration" title="Trending looks" action="See all" onAction={() => router.push("/inspiration")} />
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20 }}>
+                <Chip label="All" on={!cat} onPress={() => selectCat(null)} />
+                {HOME_CATEGORIES.map((x) => <Chip key={x.slug} label={x.name} on={cat === x.slug} onPress={() => selectCat(x.slug)} />)}
+              </ScrollView>
+              <Text style={{ fontSize: 11, letterSpacing: 2, color: c.stone, paddingHorizontal: 20, marginTop: 14, marginBottom: 8 }}>EXPLORE BY STYLE</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20 }}>
+                {styles.map((s) => <Chip key={s.term} label={s.label} on={style === s.term} onPress={() => setStyle(style === s.term ? null : s.term)} />)}
+              </ScrollView>
+              <View style={{ paddingHorizontal: 20, marginTop: 16 }}>
+                {loading && posts.length === 0 ? <FeedSkeleton /> : err && posts.length === 0 ? <SectionError message={err} onRetry={() => load(true, true)} /> : posts.length === 0 ? (
+                  <EmptyNote title={cat || style ? "No looks match yet" : "No looks published yet"} body={cat || style ? "Try another style or category. Businesses publish their own work here." : "Businesses share their real work here. Check back soon, or create your own look in AI Studio."} />
+                ) : (
+                  <View style={{ flexDirection: "row", gap: 12 }}>
+                    {cols.map((col, i) => <View key={i} style={{ flex: 1 }}>{col.map((p) => <InspirationCard key={p.id} p={p} saved={saved.has(p.id)} onSave={onSave} onPress={onOpen} showCategory />)}</View>)}
+                  </View>)}
+                {more && <ActivityIndicator style={{ marginTop: 8 }} color={c.forest} />}
+                {!!err && posts.length > 0 && <Pressable onPress={() => load(false)} style={{ alignItems: "center", padding: 12 }}><Text style={{ color: c.forest, fontWeight: "600" }}>Couldn&apos;t load more. Tap to retry</Text></Pressable>}
+              </View>
+            </View>
+
+            <View style={{ marginTop: 28 }}>
+              <SectionTitle eyebrow={preferred.length ? "For you" : "Curated"} title="Recommended professionals" />
+              {rec.loading && !rec.data ? <ProSkeleton /> : rec.error ? <SectionError message={rec.error} onRetry={rec.reload} /> : !rec.data?.length ? <EmptyNote title="No professionals yet" body="Approved businesses will appear here." /> : <ProRow pros={rec.data} showDistance={!!place} />}
+            </View>
+
+            <View style={{ marginTop: 32 }}><AiStudioPromo onPress={() => router.navigate("/studio")} /></View>
+
+            <View style={{ marginTop: 32 }}>
+              <SectionTitle eyebrow={place ? place.label : "Near you"} title="Popular near you" action={place ? "Change" : undefined} onAction={() => setPicking(true)} />
+              {!place ? (
+                <View style={{ marginHorizontal: 20, padding: 20, borderRadius: 16, borderWidth: 1, borderColor: c.line, backgroundColor: c.paper }}>
+                  <Text style={{ fontFamily: serif, fontSize: 18, color: c.ink }}>Find artists around you</Text>
+                  <Text style={{ color: c.stone, marginTop: 4, lineHeight: 19 }}>Share your location or choose an area. We only ask when you tap.</Text>
+                  <Pressable onPress={() => setPicking(true)} accessibilityRole="button" style={{ marginTop: 14, minHeight: 46, borderRadius: 23, backgroundColor: c.forest, alignItems: "center", justifyContent: "center" }}><Text style={{ color: c.ivory, fontWeight: "600" }}>Choose location</Text></Pressable>
+                </View>
+              ) : near.loading && !near.data ? <ProSkeleton /> : near.error ? <SectionError message={near.error} onRetry={near.reload} /> : !near.data?.length ? (
+                <EmptyNote title="No professionals within 25 km" body="Try another area, or browse everyone in Explore." />
+              ) : <View style={{ paddingHorizontal: 20, gap: 12 }}>{near.data.map((b, i) => <ProCard key={b.id} b={b} wide showDistance seed={i} />)}</View>}
+            </View>
+          </>)}
       </ScrollView>
+      <LocationPicker visible={picking} onClose={() => setPicking(false)} onPick={pick} />
+      <SaveSheet target={saving ? { postId: saving } : null} onClose={() => setSaving(null)} onChanged={refreshSaved} />
     </SafeAreaView>
   );
 }
+
+function ImageThumb({ uri }: { uri: string }) { return <Image source={{ uri }} style={{ width: 86, height: 110, borderRadius: 12, backgroundColor: c.sand }} accessibilityIgnoresInvertColors />; }

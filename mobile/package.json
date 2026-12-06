@@ -19,7 +19,8 @@
     "eas:dev:android": "eas build --profile development --platform android",
     "eas:dev:simulator": "eas build --profile development-simulator --platform ios",
     "eas:preview": "eas build --profile preview --platform all",
-    "test:preferences": "node --test src/lib/preferences-core.test.ts"
+    "test:preferences": "node --test src/lib/preferences-core.test.ts",
+    "test:home": "node --test src/lib/home.test.ts"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
