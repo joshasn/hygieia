@@ -87,17 +87,45 @@ export function buildPrompt(req: GenerateRequest, hasReference: boolean): string
       "Photorealistic, high quality, natural-looking nails. No text, no watermark.",
     ].filter(Boolean).join(" ");
   }
-  const spec = list([
-    p.length && `${p.length} length`, p.shape && `${p.shape} shape`, !!p.colors?.length && `colours: ${p.colors.join(", ")}`, p.style && `style: ${p.style}`,
-    p.occasion && `suited to: ${p.occasion}`, p.aesthetic && `aesthetic: ${p.aesthetic}`, p.maintenance && `${p.maintenance} maintenance`,
+  const SHAPES: Record<string, string> = {
+    almond: "almond-shaped nails: narrow at the sides, gently tapering to a soft rounded point, like an almond",
+    square: "square nails: straight flat tip with sharp square corners",
+    squoval: "squoval nails: square tip with softly rounded corners",
+    oval: "oval nails: rounded oval tip with no corners",
+    coffin: "coffin (ballerina) nails: tapered sides with a flat squared-off tip",
+    stiletto: "stiletto nails: long, tapering to a sharp pointed tip",
+    round: "round nails: short rounded tip following the fingertip curve",
+  };
+  const LENGTHS: Record<string, string> = {
+    short: "SHORT: cut very short, ending exactly at the tip of the fingertip with no extension beyond the finger, a small nail plate with the fingertip visible below the nail",
+    medium: "MEDIUM length: extending a little beyond the fingertip, about one third of the finger's last segment past the finger",
+    long: "LONG: clearly extending well past the fingertip, a long free edge, noticeably longer than the nail bed",
+  };
+  const NOT_LENGTH: Record<string, string> = {
+    short: "Not long nails, no extensions, no acrylic length.",
+    medium: "Not very short nails and not very long nails.",
+    long: "Not short nails, not bitten or trimmed nails.",
+  };
+  const c = p.colors?.length ? p.colors.join(" and ") : "";
+  // Colour leads as the subject of the photo (small image models follow the first clause best); never negate a colour, naming it attracts it.
+  const opening = c
+    ? `A close-up photo of a hand with glossy, fully opaque ${c} nail polish on every nail, the ${c} colour clearly visible and true to its name.`
+    : "A close-up photo of a hand showing a manicure.";
+  const form = list([p.shape && (SHAPES[p.shape] ?? `${p.shape} nails`), p.length && (LENGTHS[p.length] ?? `${p.length} length`)]);
+  const extras = list([
+    p.style && `${p.style} nail art style (applied on top of the stated colours)`, p.occasion && `suited to a ${p.occasion} occasion`,
+    p.aesthetic && `${p.aesthetic} aesthetic`, p.maintenance && `${p.maintenance}-maintenance look`,
   ]);
   return [
-    "Photorealistic studio photograph of one elegant hand with a manicure, soft natural lighting, clean neutral background, close-up on the nails.",
-    spec ? `Nail design specification: ${spec}.` : "",
-    req.description ? `The customer describes it as: "${req.description}".` : "",
+    opening,
+    form ? `The nails are ${form}.` : "",
+    p.length ? NOT_LENGTH[p.length] ?? "" : "",
+    extras ? `Design: ${extras}.` : "",
+    req.description ? `Design brief from the customer: ${req.description}.` : "",
+    "All five nails are visible, evenly shaped and identical in shape and length, clearly detailed, on natural well-formed fingers.",
     p.avoid ? `Avoid: ${p.avoid}.` : "",
     hasReference ? "Use the reference image only as inspiration for mood and style; create an original design, do not copy it." : "",
-    "Create a single original nail design concept. All five nails visible and clearly detailed. No text, no logos, no watermark.",
+    "Photorealistic, soft natural lighting, clean neutral background. No text, no logos, no watermark.",
   ].filter(Boolean).join(" ");
 }
 export function buildTitle(req: GenerateRequest): string {
