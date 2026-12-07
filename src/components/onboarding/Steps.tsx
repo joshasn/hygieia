@@ -2,6 +2,7 @@
 import { Plus, Shapes, ShoppingBag, Sparkles, Trash2, Utensils, Wrench } from "lucide-react";
 import { CATEGORIES, TIME_ZONES, WEEKDAYS, blankItem, defaultAvailability, getCategory, type CategoryConfig } from "@/lib/onboarding/registry";
 import type { CategoryId, Errors, OfferItem, OnboardingDraft } from "@/lib/onboarding/types";
+import { sampleDraft } from "@/lib/onboarding/samples";
 import { ImageUpload } from "./ImageUpload";
 import { Card, Field, Select, TextArea, TextInput, Toggle } from "./ui";
 
@@ -38,6 +39,13 @@ export function StepCategory({ draft, update, errors }: StepProps) {
         </div>
         {errors.category && <p role="alert" className="mt-2 text-xs text-danger">{errors.category}</p>}
       </fieldset>
+      <p className="text-sm text-muted">
+        Just exploring?{" "}
+        <button type="button" onClick={() => update((d) => sampleDraft(d, d.category))} className="font-medium text-olive-dark underline underline-offset-4 hover:text-charcoal">
+          Load a sample {cat ? cat.name.toLowerCase() : ""} business
+        </button>{" "}
+        to see the whole flow. This replaces what you&apos;ve entered.
+      </p>
       {cat && (
         <Card>
           <Field label="Specific business type" error={errors.businessType}>

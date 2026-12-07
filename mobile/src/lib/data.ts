@@ -28,7 +28,7 @@ const fromSample = (b: SampleBusiness): Listing => ({
 
 export async function fetchListings(): Promise<{ source: Source; items: Listing[]; error?: string }> {
   if (!supabaseConfigured) return { source: "sample", items: SAMPLE_BUSINESSES.map(fromSample) };
-  const { data, error } = await supabase.from("business_listings").select("*").order("name");
+  const { data, error } = await supabase.from("business_listings").select("*").eq("vertical", "beauty").order("name");
   if (schemaMissing(error)) return { source: "sample", items: SAMPLE_BUSINESSES.map(fromSample) };
   if (error) return { source: "live", items: [], error: error.message };
   return {
