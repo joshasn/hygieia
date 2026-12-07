@@ -1,3 +1,11 @@
+-- HYGIEIA full setup: all migrations in order (generated from supabase/migrations/).
+-- Run once in the Supabase SQL Editor on a fresh project.
+
+
+-- ============================================================
+-- 20261127000001_core_schema.sql
+-- ============================================================
+
 -- HYGIEIA Phase 1 — core schema
 -- Greenfield project: no prior schema existed. Everything is idempotent where practical.
 -- Business-owned tables carry business_id and are protected by RLS (see 0002).
@@ -299,6 +307,12 @@ end $$;
 
 revoke all on function public.create_business_workspace(text, text) from public;
 grant execute on function public.create_business_workspace(text, text) to authenticated;
+
+
+-- ============================================================
+-- 20261127000002_rls_policies.sql
+-- ============================================================
+
 -- HYGIEIA Phase 1 — Row Level Security
 -- Principle: deny by default; public can read only published business data;
 -- writes require business membership (and role) verified in the database.
@@ -424,6 +438,12 @@ create policy reviews_delete on public.reviews for delete using (user_id = auth.
 -- subscriptions: owners/managers read; writes via service role (payment webhooks) only
 create policy subscriptions_read on public.subscriptions for select
   using (public.has_business_role(business_id, array['owner','manager']::public.business_role[]));
+
+
+-- ============================================================
+-- 20261127000003_seed_reference_data.sql
+-- ============================================================
+
 -- Reference data only (categories, proposed plans). No sample businesses are seeded.
 -- PROPOSED PHP prices for testing — not final. Change rows, not code.
 
@@ -458,6 +478,12 @@ join (values
   ('premium','ai_receptionist',true,null), ('premium','ai_marketing',true,null), ('premium','analytics',true,null)
 ) as f(code,key,enabled,lim) on f.code = p.code
 on conflict (plan_id, feature_key) do nothing;
+
+
+-- ============================================================
+-- 20261127000004_phase2_booking_and_media.sql
+-- ============================================================
+
 -- HYGIEIA Phase 2 — opening hours, booking integrity, discovery view, media storage.
 -- Requires migrations 0001–0003.
 
@@ -566,6 +592,12 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.get_appointment_customers(uuid) from public;
 grant execute on function public.get_appointment_customers(uuid) to authenticated;
+
+
+-- ============================================================
+-- 20261127000005_business_applications.sql
+-- ============================================================
+
 -- HYGIEIA — Business application & approval system
 -- Rule: anyone can join as a customer; only approved applicants can operate a business.
 -- Enforcement is in the database (RLS + SECURITY DEFINER workflow functions), never in the UI.
@@ -1219,6 +1251,22 @@ create policy appdocs_delete on storage.objects for delete to authenticated usin
   bucket_id = 'application-documents' and (public.is_admin() or exists (
     select 1 from public.business_applications a where a.id::text = (storage.foldername(name))[1]
        and a.applicant_id = auth.uid() and a.status in ('draft','info_required'))));
+
+
+-- ============================================================
+-- 20261127000006_fix_admin_helper_grants.sql
+-- ============================================================
+
+-- Fix: RLS policies on businesses/applications call is_admin(); signed-out visitors (anon) must be able to
+-- evaluate it (it simply returns false) or public discovery fails with "permission denied for function".
+grant execute on function public.is_admin() to anon;
+grant execute on function public.is_super_admin() to anon;
+
+
+-- ============================================================
+-- 20261127000007_fix_submit_missing_docs.sql
+-- ============================================================
+
 -- Fix: text[] || unknown-literal raised "malformed array literal" when an authorized representative
 -- was missing both standard documents and proof of authority. Use array_append with an explicit text cast.
 create or replace function public.submit_application(p_id uuid)
@@ -1276,6 +1324,12 @@ begin
 end $$;
 
 grant execute on function public.submit_application(uuid) to authenticated;
+
+
+-- ============================================================
+-- 20261127000008_instant_booking.sql
+-- ============================================================
+
 -- HYGIEIA — Automatic instant booking
 -- Server-side availability engine, transactional booking with double-booking prevention
 -- (advisory lock + PostgreSQL exclusion constraint), deposits, payment-event handling,
@@ -2030,6 +2084,12 @@ do $$ declare f text; begin
     execute format('grant execute on function public.%s to service_role', f);
   end loop;
 end $$;
+
+
+-- ============================================================
+-- 20261127000009_multi_staff.sql
+-- ============================================================
+
 -- HYGIEIA — Multi-staff workspaces, individual accounts, permissions, invitations, time off.
 -- Requires migrations 0001–0008 (0008 = instant booking, staff_members, schedules, blocked dates).
 --
@@ -2778,6 +2838,12 @@ revoke all on function public.my_invitations() from public, anon;
 grant execute on function public.my_invitations() to authenticated;
 revoke all on function public.list_team(uuid) from public, anon;
 grant execute on function public.list_team(uuid) to authenticated;
+
+
+-- ============================================================
+-- 20261127000010_remove_professional.sql
+-- ============================================================
+
 -- Remove a bookable professional (with or without an app account) without losing history.
 -- Upcoming bookings must be handed to a colleague first; past appointments keep their original professional.
 create or replace function public.remove_professional(p_staff uuid, p_reassign_to uuid default null) returns jsonb
@@ -2807,6 +2873,12 @@ begin
 end $$;
 revoke all on function public.remove_professional(uuid, uuid) from public, anon;
 grant execute on function public.remove_professional(uuid, uuid) to authenticated;
+
+
+-- ============================================================
+-- 20261127000011_staff_removal_workflow.sql
+-- ============================================================
+
 -- HYGIEIA — Staff removal workflow
 -- Preview → decide per appointment (reassign / cancel / keep for later) → ONE atomic transaction that applies the
 -- decisions, revokes access, preserves history and writes an audit record. Nothing is ever cancelled silently and
@@ -3151,3 +3223,2088 @@ do $$ declare f text; begin
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;
 end $$;
+
+
+-- ============================================================
+-- 20261127000012_business_map.sql
+-- ============================================================
+
+-- ═════════════════════════ Business map discovery & location privacy ═════════════════════════
+-- Reuses businesses.latitude / longitude / street_address / barangay / city_municipality / province.
+-- Adds: formatted_address, location_visibility, is_home_based. Public coordinates are NEVER read from the table directly:
+-- the exact address columns are made private (column privileges) and exposed only through the functions below.
+
+alter table public.businesses
+  add column if not exists formatted_address text,
+  add column if not exists location_visibility text not null default 'hidden',
+  add column if not exists is_home_based boolean not null default false,
+  add column if not exists location_updated_at timestamptz;
+
+alter table public.businesses drop constraint if exists businesses_location_visibility_check;
+alter table public.businesses add constraint businesses_location_visibility_check check (location_visibility in ('exact','approximate','after_booking','hidden'));
+alter table public.businesses drop constraint if exists businesses_location_needs_pin;
+alter table public.businesses add constraint businesses_location_needs_pin check (location_visibility in ('hidden','after_booking') or (latitude is not null and longitude is not null));
+alter table public.businesses drop constraint if exists businesses_coords_range;
+alter table public.businesses add constraint businesses_coords_range check ((latitude is null or latitude between -90 and 90) and (longitude is null or longitude between -180 and 180));
+
+-- Home-based businesses (from their approved application) are flagged so the privacy options apply.
+update public.businesses b set is_home_based = true
+  from public.business_applications a where a.business_id = b.id and a.business_type = 'home_based';
+
+-- Efficient viewport / radius queries: bounding box on a btree, only for businesses that opted in to a public pin.
+create index if not exists businesses_public_geo_idx on public.businesses (latitude, longitude)
+  where is_published and status = 'active' and location_visibility in ('exact','approximate') and latitude is not null and longitude is not null;
+
+-- ───────── column privileges: the exact address is not publicly selectable ─────────
+revoke select on public.businesses from anon, authenticated;
+grant select (id, slug, name, tagline, description, cover_image_url, logo_url, phone, email, region, province, city_municipality, barangay,
+              price_tier, timezone, is_published, is_verified, created_by, created_at, updated_at, status, suspended_at, location_visibility, is_home_based)
+  on public.businesses to anon, authenticated;
+
+-- ───────── helpers ─────────
+-- Public coordinates for a business: exact, or a deterministic offset of 300–600 m (cannot be averaged out by repeated requests).
+create or replace function public._public_pin(p_lat double precision, p_lng double precision, p_vis text, p_id uuid)
+returns table (lat double precision, lng double precision) language sql immutable as $$
+  select case p_vis when 'exact' then p_lat
+           when 'approximate' then p_lat + (300 + abs(hashtext(p_id::text)) % 300) * cos(radians((abs(hashtext(p_id::text || 'b')) % 360)::double precision)) / 111320.0 end,
+         case p_vis when 'exact' then p_lng
+           when 'approximate' then p_lng + (300 + abs(hashtext(p_id::text)) % 300) * sin(radians((abs(hashtext(p_id::text || 'b')) % 360)::double precision)) / (111320.0 * greatest(cos(radians(p_lat)), 0.01)) end
+   where p_vis in ('exact','approximate') and p_lat is not null and p_lng is not null;
+$$;
+
+-- ───────── nearby / filtered discovery (used by BOTH list and map views) ─────────
+drop function if exists public.nearby_businesses(text,text,integer,integer,numeric,boolean,integer,double precision,double precision,double precision,double precision,double precision,double precision,double precision,boolean,text,integer,integer);
+create or replace function public.nearby_businesses(
+  p_q text default null, p_category text default null, p_min_price integer default null, p_max_price integer default null, p_min_rating numeric default null,
+  p_open_now boolean default false, p_available_days integer default 0,
+  p_center_lat double precision default null, p_center_lng double precision default null, p_radius_km double precision default null,
+  p_min_lat double precision default null, p_min_lng double precision default null, p_max_lat double precision default null, p_max_lng double precision default null,
+  p_require_pin boolean default false, p_sort text default 'name', p_limit integer default 30, p_offset integer default 0)
+returns table (id uuid, slug text, name text, tagline text, logo_url text, cover_image_url text, city_municipality text, barangay text, category_slugs text[],
+               min_price_minor integer, avg_rating numeric, review_count bigint, is_verified boolean, pin_lat double precision, pin_lng double precision,
+               distance_km double precision, open_now boolean, today_opens text, today_closes text, location_visibility text, total_count bigint)
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_now timestamp := now() at time zone 'Asia/Manila';
+  v_wd int := extract(dow from v_now); v_t time := v_now::time;
+  v_lat0 double precision := p_min_lat; v_lat1 double precision := p_max_lat; v_lng0 double precision := p_min_lng; v_lng1 double precision := p_max_lng;
+  v_lim int := least(greatest(coalesce(p_limit, 30), 1), 100); v_off int := greatest(coalesce(p_offset, 0), 0);
+begin
+  if coalesce(p_available_days, 0) > 0 and auth.uid() is null then raise exception 'sign_in_required'; end if;
+  p_available_days := least(coalesce(p_available_days, 0), 14);
+  if p_center_lat is not null and p_center_lng is not null and p_radius_km is not null then
+    v_lat0 := coalesce(v_lat0, p_center_lat - p_radius_km / 111.32); v_lat1 := coalesce(v_lat1, p_center_lat + p_radius_km / 111.32);
+    v_lng0 := coalesce(v_lng0, p_center_lng - p_radius_km / (111.32 * greatest(cos(radians(p_center_lat)), 0.01)));
+    v_lng1 := coalesce(v_lng1, p_center_lng + p_radius_km / (111.32 * greatest(cos(radians(p_center_lat)), 0.01)));
+  end if;
+
+  return query
+  with base as (
+    select b.id, b.slug::text as slug, b.name, b.tagline, b.logo_url, b.cover_image_url, b.city_municipality, b.barangay, b.is_verified, b.location_visibility,
+           pin.lat as pin_lat, pin.lng as pin_lng,
+           coalesce((select array_agg(c.slug) from public.business_category_links l join public.business_categories c on c.id = l.category_id where l.business_id = b.id), '{}') as category_slugs,
+           (select min(s.price_minor) from public.services s where s.business_id = b.id and s.is_active)::int as min_price,
+           coalesce((select round(avg(r.rating)::numeric, 1) from public.reviews r where r.business_id = b.id), 0) as avg_rating,
+           (select count(*) from public.reviews r where r.business_id = b.id) as review_count,
+           (select h.opens from public.business_hours h where h.business_id = b.id and h.weekday = v_wd and not h.is_closed limit 1) as opens,
+           (select h.closes from public.business_hours h where h.business_id = b.id and h.weekday = v_wd and not h.is_closed limit 1) as closes
+      from public.businesses b
+      left join lateral public._public_pin(b.latitude, b.longitude, b.location_visibility, b.id) pin on true
+     where b.is_published and b.status = 'active'
+       and (v_lat0 is null or (b.latitude between v_lat0 - 0.01 and v_lat1 + 0.01 and b.longitude between v_lng0 - 0.01 and v_lng1 + 0.01))
+  ), scored as (
+    select base.*,
+           (base.opens is not null and v_t >= base.opens and v_t < base.closes
+              and not exists (select 1 from public.blocked_dates d where d.business_id = base.id and d.staff_id is null and now() >= d.starts_at and now() < d.ends_at)) as is_open,
+           case when p_center_lat is not null and base.pin_lat is not null then
+             2 * 6371 * asin(sqrt(least(1, power(sin(radians(base.pin_lat - p_center_lat) / 2), 2) + cos(radians(p_center_lat)) * cos(radians(base.pin_lat)) * power(sin(radians(base.pin_lng - p_center_lng) / 2), 2)))) end as dist
+      from base
+  ), filtered as (
+    select * from scored s
+     where (p_q is null or p_q = '' or s.name ilike '%' || p_q || '%' or coalesce(s.city_municipality, '') ilike '%' || p_q || '%' or coalesce(s.barangay, '') ilike '%' || p_q || '%' or coalesce(s.tagline, '') ilike '%' || p_q || '%')
+       and (p_category is null or p_category = any (s.category_slugs))
+       and (p_min_price is null or s.min_price >= p_min_price) and (p_max_price is null or s.min_price <= p_max_price)
+       and (p_min_rating is null or s.avg_rating >= p_min_rating)
+       and (not coalesce(p_open_now, false) or s.is_open)
+       and (not coalesce(p_require_pin, false) or s.pin_lat is not null)
+       and (v_lat0 is null or (s.pin_lat is not null and s.pin_lat between v_lat0 and v_lat1 and s.pin_lng between v_lng0 and v_lng1))
+       and (p_radius_km is null or p_center_lat is null or (s.dist is not null and s.dist <= p_radius_km))
+       and (p_available_days = 0 or exists (
+              select 1 from (select sv.id from public.services sv where sv.business_id = s.id and sv.is_active order by sv.price_minor limit 5) svc
+               where exists (select 1 from generate_series(0, p_available_days - 1) dd
+                              where exists (select 1 from public.get_available_slots(s.id, svc.id, v_now::date + dd, null)))))
+  )
+  select f.id, f.slug, f.name, f.tagline, f.logo_url, f.cover_image_url, f.city_municipality, f.barangay, f.category_slugs, coalesce(f.min_price, 0), f.avg_rating, f.review_count,
+         f.is_verified, f.pin_lat, f.pin_lng, f.dist, f.is_open, substr(f.opens::text, 1, 5), substr(f.closes::text, 1, 5), f.location_visibility, count(*) over ()
+    from filtered f
+   order by (case when p_sort = 'distance' then f.dist end) asc nulls last,
+            (case when p_sort = 'rating' then f.avg_rating end) desc nulls last,
+            (case when p_sort = 'price_asc' then f.min_price end) asc nulls last,
+            (case when p_sort = 'price_desc' then f.min_price end) desc nulls last,
+            f.name asc, f.id
+   limit v_lim offset v_off;
+end $$;
+revoke all on function public.nearby_businesses(text,text,integer,integer,numeric,boolean,integer,double precision,double precision,double precision,double precision,double precision,double precision,double precision,boolean,text,integer,integer) from public;
+grant execute on function public.nearby_businesses(text,text,integer,integer,numeric,boolean,integer,double precision,double precision,double precision,double precision,double precision,double precision,double precision,boolean,text,integer,integer) to anon, authenticated;
+
+-- ───────── public location for one business profile (respects the owner's choice) ─────────
+create or replace function public.business_public_location(p_slug text)
+returns table (lat double precision, lng double precision, visibility text, label text, address text)
+language sql stable security definer set search_path = public as $$
+  select pin.lat, pin.lng, b.location_visibility,
+         nullif(concat_ws(', ', b.barangay, b.city_municipality), ''),
+         case when b.location_visibility = 'exact' then coalesce(b.formatted_address, nullif(concat_ws(', ', b.street_address, b.barangay, b.city_municipality), '')) end
+    from public.businesses b left join lateral public._public_pin(b.latitude, b.longitude, b.location_visibility, b.id) pin on true
+   where b.slug = p_slug::citext and b.is_published and b.status = 'active';
+$$;
+revoke all on function public.business_public_location(text) from public;
+grant execute on function public.business_public_location(text) to anon, authenticated;
+
+-- ───────── the private (exact) location, for the business's own team ─────────
+create or replace function public.get_business_location(p_business uuid)
+returns table (latitude double precision, longitude double precision, formatted_address text, street_address text, barangay text, city_municipality text, province text, region text,
+               location_visibility text, is_home_based boolean, pin_lat double precision, pin_lng double precision)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_business_member(p_business) then raise exception 'forbidden'; end if;
+  return query select b.latitude, b.longitude, b.formatted_address, b.street_address, b.barangay, b.city_municipality, b.province, b.region, b.location_visibility, b.is_home_based, pin.lat, pin.lng
+    from public.businesses b left join lateral public._public_pin(b.latitude, b.longitude, b.location_visibility, b.id) pin on true where b.id = p_business;
+end $$;
+revoke all on function public.get_business_location(uuid) from public, anon;
+grant execute on function public.get_business_location(uuid) to authenticated;
+
+create or replace function public.set_business_location(
+  p_business uuid, p_lat double precision, p_lng double precision, p_formatted text, p_street text, p_barangay text, p_city text, p_province text, p_region text,
+  p_visibility text, p_home_based boolean default null)
+returns void language plpgsql security definer set search_path = public as $$
+declare b public.businesses; v_owner boolean;
+begin
+  if not public.has_perm(p_business, 'manage_business_settings') then raise exception 'forbidden'; end if;
+  select * into b from public.businesses where id = p_business;
+  if not found then raise exception 'not found'; end if;
+  v_owner := public.has_business_role(p_business, array['owner']::public.business_role[]);
+  if p_visibility not in ('exact','approximate','after_booking','hidden') then raise exception 'Choose a valid location visibility.'; end if;
+  if (p_lat is null) <> (p_lng is null) then raise exception 'Provide both latitude and longitude.'; end if;
+  if p_lat is not null and (p_lat not between 4 and 22 or p_lng not between 116 and 128) then raise exception 'That pin is outside the Philippines.'; end if;
+  if p_visibility in ('exact','approximate') and p_lat is null then raise exception 'Place a map pin before making your location public.'; end if;
+  if p_home_based is not null and p_home_based is distinct from b.is_home_based and not v_owner then raise exception 'Only the owner can change the home-based setting.'; end if;
+  -- A home address is only made public by the owner's explicit choice.
+  if coalesce(p_home_based, b.is_home_based) and p_visibility in ('exact','approximate') and p_visibility is distinct from b.location_visibility and not v_owner then
+    raise exception 'Only the owner can make a home-based location public.'; end if;
+  update public.businesses set latitude = p_lat, longitude = p_lng, formatted_address = nullif(trim(p_formatted), ''), street_address = nullif(trim(p_street), ''),
+         barangay = nullif(trim(p_barangay), ''), city_municipality = nullif(trim(p_city), ''), province = nullif(trim(p_province), ''), region = nullif(trim(p_region), ''),
+         location_visibility = p_visibility, is_home_based = coalesce(p_home_based, is_home_based), location_updated_at = now()
+   where id = p_business;
+end $$;
+revoke all on function public.set_business_location(uuid,double precision,double precision,text,text,text,text,text,text,text,boolean) from public, anon;
+grant execute on function public.set_business_location(uuid,double precision,double precision,text,text,text,text,text,text,text,boolean) to authenticated;
+
+-- ───────── location of a business you booked with (shared after booking) ─────────
+create or replace function public.booking_location(p_appointment uuid)
+returns table (latitude double precision, longitude double precision, address text)
+language sql stable security definer set search_path = public as $$
+  select b.latitude, b.longitude, coalesce(b.formatted_address, nullif(concat_ws(', ', b.street_address, b.barangay, b.city_municipality), ''))
+    from public.appointments a join public.businesses b on b.id = a.business_id
+   where a.id = p_appointment and a.status in ('confirmed','pending_payment','completed')
+     and (a.customer_user_id = auth.uid() or public.is_business_member(a.business_id));
+$$;
+revoke all on function public.booking_location(uuid) from public, anon;
+grant execute on function public.booking_location(uuid) to authenticated;
+
+
+-- ============================================================
+-- 20261128000001_inspiration_publish.sql
+-- ============================================================
+
+-- Business Inspiration: publish/unpublish, tags and links from styles to the business's own services.
+-- Customers (and the future AI matcher) may only see PUBLISHED items of a published business; members see everything.
+
+alter table public.inspiration_styles add column if not exists is_published boolean not null default false;
+alter table public.inspiration_styles add column if not exists tags text[] not null default '{}';
+alter table public.inspiration_media  add column if not exists is_published boolean not null default false;
+alter table public.inspiration_media  add column if not exists tags text[] not null default '{}';
+
+-- Anything that already existed was already public; keep it that way once (new rows start unpublished).
+update public.inspiration_styles set is_published = true;
+update public.inspiration_media  set is_published = true;
+
+create table if not exists public.inspiration_style_services (
+  style_id uuid not null references public.inspiration_styles(id) on delete cascade,
+  service_id uuid not null references public.services(id) on delete cascade,
+  primary key (style_id, service_id)
+);
+alter table public.inspiration_style_services enable row level security;
+
+drop policy if exists inspiration_styles_read on public.inspiration_styles;
+create policy inspiration_styles_read on public.inspiration_styles for select
+  using ((is_published and public.is_published_business(business_id)) or public.is_business_member(business_id));
+drop policy if exists inspiration_media_read on public.inspiration_media;
+create policy inspiration_media_read on public.inspiration_media for select
+  using ((is_published and public.is_published_business(business_id)) or public.is_business_member(business_id));
+
+create policy inspiration_style_services_read on public.inspiration_style_services for select using (
+  exists (select 1 from public.inspiration_styles s where s.id = style_id
+          and ((s.is_published and public.is_published_business(s.business_id)) or public.is_business_member(s.business_id))));
+-- A style can only be linked to a service of the SAME business.
+create policy inspiration_style_services_write on public.inspiration_style_services for all
+  using (exists (select 1 from public.inspiration_styles s where s.id = style_id and public.has_perm(s.business_id, 'manage_portfolio')))
+  with check (exists (select 1 from public.inspiration_styles s join public.services v on v.id = service_id and v.business_id = s.business_id
+                      where s.id = style_id and public.has_perm(s.business_id, 'manage_portfolio')));
+
+
+-- ============================================================
+-- 20261128000002_inspiration_discovery.sql
+-- ============================================================
+
+-- Inspiration Phase 1: platform taxonomy, post status/metadata, public browse/search RPC.
+-- Extends the existing inspiration_* tables (no parallel schema). A "post" is an inspiration_media row.
+
+-- ───────── categories: platform rows (business_id IS NULL, admin-managed) + business rows (mapped to a platform row) ─────────
+alter table public.inspiration_categories alter column business_id drop not null;
+alter table public.inspiration_categories
+  add column if not exists parent_id uuid references public.inspiration_categories(id) on delete restrict,
+  add column if not exists slug text,
+  add column if not exists description text,
+  add column if not exists cover_image_url text,
+  add column if not exists is_active boolean not null default true,
+  add column if not exists platform_category_id uuid references public.inspiration_categories(id) on delete set null;
+create unique index if not exists inspiration_categories_platform_slug on public.inspiration_categories (slug) where business_id is null;
+create index if not exists inspiration_categories_parent_idx on public.inspiration_categories (parent_id);
+
+-- A business category may only point at a platform category, and a platform category is never owned by a business.
+create or replace function public._inspiration_category_guard() returns trigger language plpgsql as $$
+begin
+  if new.platform_category_id is not null then
+    if new.business_id is null then raise exception 'platform categories cannot map to another category'; end if;
+    if not exists (select 1 from public.inspiration_categories p where p.id = new.platform_category_id and p.business_id is null) then
+      raise exception 'platform_category_id must reference a platform category'; end if;
+  end if;
+  if new.parent_id is not null and not exists (select 1 from public.inspiration_categories p
+        where p.id = new.parent_id and p.business_id is not distinct from new.business_id) then
+    raise exception 'parent category must belong to the same owner (platform or the same business)'; end if;
+  return new;
+end $$;
+drop trigger if exists inspiration_category_guard on public.inspiration_categories;
+create trigger inspiration_category_guard before insert or update on public.inspiration_categories
+  for each row execute function public._inspiration_category_guard();
+
+drop policy if exists inspiration_categories_read on public.inspiration_categories;
+create policy inspiration_categories_read on public.inspiration_categories for select using (
+  (business_id is null and is_active)
+  or (business_id is not null and is_active and public.is_published_business(business_id))
+  or public.is_business_member(business_id) or public.is_admin());
+-- Business write policy (has_perm(business_id, ...)) evaluates to NULL for platform rows, so owners can never edit them.
+drop policy if exists inspiration_categories_admin_write on public.inspiration_categories;
+create policy inspiration_categories_admin_write on public.inspiration_categories for all
+  using (business_id is null and public.is_admin()) with check (business_id is null and public.is_admin());
+
+-- ───────── posts ─────────
+alter table public.inspiration_media
+  add column if not exists media_type text not null default 'image',
+  add column if not exists title text,
+  add column if not exists description text,
+  add column if not exists staff_user_id uuid references auth.users(id) on delete set null,
+  add column if not exists linked_service_id uuid references public.services(id) on delete set null,
+  add column if not exists platform_category_id uuid references public.inspiration_categories(id) on delete set null,
+  add column if not exists status text not null default 'draft',
+  add column if not exists published_at timestamptz,
+  add column if not exists rights_confirmed_at timestamptz,
+  add column if not exists rights_confirmed_by uuid references auth.users(id) on delete set null;
+alter table public.inspiration_media drop constraint if exists inspiration_media_type_chk;
+alter table public.inspiration_media add constraint inspiration_media_type_chk check (media_type in ('image','video'));
+alter table public.inspiration_media drop constraint if exists inspiration_media_status_chk;
+alter table public.inspiration_media add constraint inspiration_media_status_chk
+  check (status in ('draft','pending_review','changes_requested','published','rejected','archived'));
+
+-- Backfill from the legacy flag (rights confirmation is NOT backfilled: it will be requested on the next edit; enforced in the business phase).
+update public.inspiration_media set status = case when is_published then 'published' else 'draft' end,
+       published_at = case when is_published then coalesce(published_at, created_at) end
+ where status = 'draft' and (is_published or published_at is null);
+
+-- Keep legacy `is_published` and `status` in step so existing web/mobile business screens keep working.
+create or replace function public._inspiration_media_sync() returns trigger language plpgsql as $$
+begin
+  if tg_op = 'UPDATE' and new.is_published is distinct from old.is_published and new.status = old.status then
+    new.status := case when new.is_published then 'published' else (case when old.status = 'published' then 'draft' else old.status end) end;
+  end if;
+  new.is_published := (new.status = 'published');
+  if new.status = 'published' and new.published_at is null then new.published_at := now(); end if;
+  if new.status <> 'published' and tg_op = 'UPDATE' and old.status = 'published' then new.published_at := null; end if;
+  if new.linked_service_id is not null and not exists
+     (select 1 from public.services s where s.id = new.linked_service_id and s.business_id = new.business_id) then
+    raise exception 'linked service must belong to the same business'; end if;
+  if new.platform_category_id is not null and not exists
+     (select 1 from public.inspiration_categories c where c.id = new.platform_category_id and c.business_id is null) then
+    raise exception 'platform_category_id must reference a platform category'; end if;
+  return new;
+end $$;
+drop trigger if exists inspiration_media_sync on public.inspiration_media;
+create trigger inspiration_media_sync before insert or update on public.inspiration_media
+  for each row execute function public._inspiration_media_sync();
+
+create index if not exists inspiration_media_public_idx on public.inspiration_media (published_at desc, id desc) where status = 'published';
+create index if not exists inspiration_media_cat_idx on public.inspiration_media (platform_category_id) where status = 'published';
+create index if not exists inspiration_media_tags_idx on public.inspiration_media using gin (tags);
+create index if not exists inspiration_media_biz_idx on public.inspiration_media (business_id, status);
+
+drop policy if exists inspiration_media_read on public.inspiration_media;
+create policy inspiration_media_read on public.inspiration_media for select
+  using ((status = 'published' and public.is_published_business(business_id)) or public.is_business_member(business_id));
+
+-- ───────── seed the platform taxonomy (idempotent; editable by admins afterwards) ─────────
+do $$
+declare
+  tree jsonb := '{
+   "Nails":["French Tips","Chrome Nails","Gel Nails","Acrylic Nails","Minimalist Nails","Floral Nails","Bridal Nails","3D Nail Art","Cat Eye Nails","Short Nail Designs","Long Nail Designs"],
+   "Lashes":["Classic Lashes","Hybrid Lashes","Volume Lashes","Mega Volume","Wispy Lashes","Wet Look","Natural Lashes","Cat Eye Lashes","Doll Eye Lashes"],
+   "Hair":["Haircuts","Hair Coloring","Balayage","Highlights","Hair Treatments","Hairstyles","Hair Extensions"],
+   "Brows":["Brow Shaping","Brow Lamination","Brow Tinting","Microblading"],
+   "Beauty and Skin":["Facials","Skincare Treatments","Makeup","Waxing","Other Beauty Services"],
+   "Tattoos":["Fine Line","Minimalist","Floral","Script","Traditional","Custom Designs"]}';
+  order_ text[] := array['Nails','Lashes','Hair','Brows','Beauty and Skin','Tattoos'];
+  top text; child text; pid uuid; i int := 0; j int;
+  function_slug text;
+begin
+  foreach top in array order_ loop
+    i := i + 1;
+    insert into public.inspiration_categories (business_id, name, slug, sort_order)
+      values (null, top, lower(regexp_replace(top, '[^a-zA-Z0-9]+', '-', 'g')), i)
+      on conflict (slug) where business_id is null do nothing;
+    select id into pid from public.inspiration_categories where business_id is null and slug = lower(regexp_replace(top, '[^a-zA-Z0-9]+', '-', 'g'));
+    j := 0;
+    for child in select jsonb_array_elements_text(tree -> top) loop
+      j := j + 1;
+      insert into public.inspiration_categories (business_id, name, slug, parent_id, sort_order)
+        values (null, child, lower(regexp_replace(top, '[^a-zA-Z0-9]+', '-', 'g')) || '-' || lower(regexp_replace(child, '[^a-zA-Z0-9]+', '-', 'g')), pid, j)
+        on conflict (slug) where business_id is null do nothing;
+    end loop;
+  end loop;
+end $$;
+
+-- ───────── public browse / search / detail ─────────
+-- Runs with the caller's rights, so RLS decides what is visible: anon and customers get PUBLISHED posts of PUBLISHED businesses only.
+-- Business members also see their own drafts through RLS, so the status filter below is applied explicitly for discovery.
+create or replace function public.browse_inspiration(
+  p_q text default null, p_category text default null, p_business uuid default null,
+  p_id uuid default null, p_exclude uuid default null, p_limit integer default 30, p_offset integer default 0)
+returns table (id uuid, image_url text, media_type text, title text, caption text, description text, tags text[], published_at timestamptz,
+               business_id uuid, business_slug text, business_name text, business_city text, business_verified boolean,
+               category_slug text, category_name text, parent_category_name text, style_name text,
+               service_id uuid, service_name text, service_price_minor integer, service_duration_minutes integer,
+               staff_name text, source text)
+language sql stable security invoker set search_path = public as $$
+  select m.id, m.image_url, m.media_type, coalesce(m.title, m.caption, s.name), m.caption, m.description, m.tags, m.published_at,
+         b.id, b.slug, b.name, b.city_municipality, b.is_verified,
+         pc.slug, pc.name, ppc.name, s.name,
+         v.id, v.name, v.price_minor, v.duration_minutes,
+         sm.display_name, 'business_portfolio'::text
+    from public.inspiration_media m
+    join public.businesses b on b.id = m.business_id and b.is_published and b.status = 'active'
+    left join public.inspiration_categories pc on pc.id = m.platform_category_id
+    left join public.inspiration_categories ppc on ppc.id = pc.parent_id
+    left join public.inspiration_styles s on s.id = m.style_id
+    left join public.services v on v.id = m.linked_service_id and v.is_active
+    left join public.staff_members sm on sm.user_id = m.staff_user_id and sm.business_id = m.business_id
+   where m.status = 'published'
+     and (p_id is null or m.id = p_id)
+     and (p_exclude is null or m.id <> p_exclude)
+     and (p_business is null or m.business_id = p_business)
+     and (p_category is null or pc.slug = p_category or ppc.slug = p_category)
+     and (p_q is null or btrim(p_q) = '' or not exists (
+           select 1 from unnest(string_to_array(lower(btrim(p_q)), ' ')) as w(t)
+            where t <> '' and not (
+              lower(concat_ws(' ', m.title, m.caption, m.description, s.name, pc.name, ppc.name, b.name, v.name, sm.display_name, array_to_string(m.tags, ' ')))
+                like '%' || replace(replace(replace(t, '\', '\\'), '%', '\%'), '_', '\_') || '%' escape '\')))
+   order by m.published_at desc nulls last, m.id desc
+   limit least(greatest(coalesce(p_limit, 30), 1), 60) offset greatest(coalesce(p_offset, 0), 0);
+$$;
+grant execute on function public.browse_inspiration(text,text,uuid,uuid,uuid,integer,integer) to anon, authenticated;
+
+
+-- ============================================================
+-- 20261128000003_inspiration_boards.sql
+-- ============================================================
+
+-- Inspiration Phase 3: customer boards, saves and PRIVATE reference uploads. Everything is owner-only by RLS; boards default to private.
+
+create table if not exists public.customer_references (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  storage_path text not null unique,
+  title text, description text,
+  content_type text not null check (content_type in ('image/jpeg','image/png','image/webp')),
+  size_bytes integer not null check (size_bytes between 1 and 5242880),
+  privacy_status text not null default 'private' check (privacy_status in ('private')),   -- sharing with a business is added with booking attachment
+  created_at timestamptz not null default now()
+);
+create index if not exists customer_references_user_idx on public.customer_references (user_id, created_at desc);
+alter table public.customer_references enable row level security;
+create policy customer_references_own on public.customer_references for all
+  using (user_id = auth.uid()) with check (user_id = auth.uid() and storage_path like auth.uid()::text || '/%');
+
+create table if not exists public.inspiration_boards (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  title text not null check (char_length(btrim(title)) between 1 and 80),
+  description text check (description is null or char_length(description) <= 500),
+  visibility text not null default 'private' check (visibility in ('private','link')),
+  share_token uuid not null default gen_random_uuid(),
+  is_default boolean not null default false,
+  cover_item_id uuid,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create unique index if not exists inspiration_boards_default_idx on public.inspiration_boards (user_id) where is_default;
+create unique index if not exists inspiration_boards_token_idx on public.inspiration_boards (share_token);
+create index if not exists inspiration_boards_user_idx on public.inspiration_boards (user_id, updated_at desc);
+create trigger inspiration_boards_updated before update on public.inspiration_boards for each row execute function public.set_updated_at();
+alter table public.inspiration_boards enable row level security;
+create policy inspiration_boards_own on public.inspiration_boards for all
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+create table if not exists public.inspiration_board_items (
+  id uuid primary key default gen_random_uuid(),
+  board_id uuid not null references public.inspiration_boards(id) on delete cascade,
+  post_id uuid references public.inspiration_media(id) on delete cascade,
+  reference_id uuid references public.customer_references(id) on delete cascade,
+  position integer not null default 0,
+  created_at timestamptz not null default now(),
+  check ((post_id is null) <> (reference_id is null)),
+  unique (board_id, post_id), unique (board_id, reference_id)
+);
+create index if not exists inspiration_board_items_board_idx on public.inspiration_board_items (board_id, position);
+create index if not exists inspiration_board_items_post_idx on public.inspiration_board_items (post_id);
+alter table public.inspiration_boards add constraint inspiration_boards_cover_fk
+  foreign key (cover_item_id) references public.inspiration_board_items(id) on delete set null;
+alter table public.inspiration_board_items enable row level security;
+create policy inspiration_board_items_own on public.inspiration_board_items for all
+  using (exists (select 1 from public.inspiration_boards b where b.id = board_id and b.user_id = auth.uid()))
+  with check (
+    exists (select 1 from public.inspiration_boards b where b.id = board_id and b.user_id = auth.uid())
+    -- only PUBLISHED portfolio posts of published businesses can be saved; references must be the saver's own
+    and (post_id is null or exists (select 1 from public.inspiration_media m where m.id = post_id and m.status = 'published' and public.is_published_business(m.business_id)))
+    and (reference_id is null or exists (select 1 from public.customer_references r where r.id = reference_id and r.user_id = auth.uid())));
+
+-- ───────── abuse limits ─────────
+create or replace function public._inspiration_limits() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if tg_table_name = 'inspiration_boards' then
+    if (select count(*) from public.inspiration_boards where user_id = new.user_id) >= 50 then raise exception 'You can have up to 50 boards.'; end if;
+  elsif tg_table_name = 'inspiration_board_items' then
+    if (select count(*) from public.inspiration_board_items where board_id = new.board_id) >= 500 then raise exception 'A board can hold up to 500 items.'; end if;
+  elsif tg_table_name = 'customer_references' then
+    if (select count(*) from public.customer_references where user_id = new.user_id) >= 200 then raise exception 'You have reached the limit of 200 saved references.'; end if;
+    if (select count(*) from public.customer_references where user_id = new.user_id and created_at > now() - interval '1 hour') >= 30 then
+      raise exception 'Too many uploads in the last hour. Please try again later.'; end if;
+  end if;
+  return new;
+end $$;
+create trigger inspiration_boards_limit before insert on public.inspiration_boards for each row execute function public._inspiration_limits();
+create trigger inspiration_items_limit before insert on public.inspiration_board_items for each row execute function public._inspiration_limits();
+create trigger customer_references_limit before insert on public.customer_references for each row execute function public._inspiration_limits();
+
+-- ───────── RPCs (invoker: RLS applies) ─────────
+-- One-tap save: into the chosen board, or the caller's default "Saved" board (created on first use).
+create or replace function public.save_post_to_board(p_post uuid, p_board uuid default null) returns uuid
+language plpgsql security invoker set search_path = public as $$
+declare v_board uuid := p_board;
+begin
+  if auth.uid() is null then raise exception 'Sign in to save inspiration.'; end if;
+  if v_board is null then
+    select id into v_board from public.inspiration_boards where user_id = auth.uid() and is_default;
+    if v_board is null then insert into public.inspiration_boards (title, is_default) values ('Saved', true) returning id into v_board; end if;
+  end if;
+  insert into public.inspiration_board_items (board_id, post_id, position)
+    values (v_board, p_post, coalesce((select max(position) + 1 from public.inspiration_board_items where board_id = v_board), 0))
+    on conflict (board_id, post_id) do nothing;
+  update public.inspiration_boards set updated_at = now() where id = v_board;
+  return v_board;
+end $$;
+
+create or replace function public.reorder_board_items(p_board uuid, p_ids uuid[]) returns void
+language sql security invoker set search_path = public as $$
+  update public.inspiration_board_items i set position = o.ord - 1
+    from unnest(p_ids) with ordinality as o(id, ord) where i.id = o.id and i.board_id = p_board;
+$$;
+
+-- Switching to a shareable link issues a NEW token each time, so old links stop working.
+create or replace function public.set_board_visibility(p_board uuid, p_visibility text) returns uuid
+language plpgsql security invoker set search_path = public as $$
+declare v_token uuid;
+begin
+  if p_visibility not in ('private','link') then raise exception 'invalid visibility'; end if;
+  update public.inspiration_boards set visibility = p_visibility,
+         share_token = case when p_visibility = 'link' then gen_random_uuid() else share_token end
+   where id = p_board and user_id = auth.uid() returning share_token into v_token;
+  if not found then raise exception 'Board not found.'; end if;
+  return v_token;
+end $$;
+
+-- The owner's board contents. Posts that were unpublished since saving come back as available = false (no image/details leak).
+create or replace function public.get_board_items(p_board uuid)
+returns table (item_id uuid, pos integer, post_id uuid, available boolean, image_url text, title text, business_name text, business_slug text,
+               reference_id uuid, reference_path text, reference_title text)
+language sql stable security invoker set search_path = public as $$
+  select i.id, i.position, i.post_id, (i.reference_id is not null or p.id is not null),
+         p.image_url, coalesce(p.title, p.caption), b.name, b.slug, i.reference_id, r.storage_path, r.title
+    from public.inspiration_board_items i
+    left join public.inspiration_media p on p.id = i.post_id and p.status = 'published'
+    left join public.businesses b on b.id = p.business_id and b.is_published and b.status = 'active'
+    left join public.customer_references r on r.id = i.reference_id
+   where i.board_id = p_board
+   order by i.position, i.created_at;
+$$;
+
+-- Public read of a link-shared board: PUBLISHED posts only. Customer references are never exposed through a link.
+create or replace function public.get_shared_board(p_token uuid)
+returns table (board_title text, board_description text, post_id uuid, image_url text, title text, business_name text, business_slug text)
+language sql stable security definer set search_path = public as $$
+  select bd.title, bd.description, p.id, p.image_url, coalesce(p.title, p.caption), b.name, b.slug
+    from public.inspiration_boards bd
+    left join public.inspiration_board_items i on i.board_id = bd.id and i.post_id is not null
+    left join public.inspiration_media p on p.id = i.post_id and p.status = 'published'
+    left join public.businesses b on b.id = p.business_id and b.is_published and b.status = 'active'
+   where bd.share_token = p_token and bd.visibility = 'link' and (i.id is null or (p.id is not null and b.id is not null))
+   order by i.position;
+$$;
+grant execute on function public.save_post_to_board(uuid,uuid), public.reorder_board_items(uuid,uuid[]), public.set_board_visibility(uuid,text),
+  public.get_board_items(uuid) to authenticated;
+revoke execute on function public.save_post_to_board(uuid,uuid), public.reorder_board_items(uuid,uuid[]), public.set_board_visibility(uuid,text),
+  public.get_board_items(uuid) from anon, public;
+grant execute on function public.get_shared_board(uuid) to anon, authenticated;
+
+-- ───────── private storage for customer references ─────────
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('customer-references', 'customer-references', false, 5242880, array['image/jpeg','image/png','image/webp'])
+on conflict (id) do update set public = false, file_size_limit = 5242880, allowed_mime_types = array['image/jpeg','image/png','image/webp'];
+create policy customer_refs_read on storage.objects for select to authenticated
+  using (bucket_id = 'customer-references' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy customer_refs_insert on storage.objects for insert to authenticated
+  with check (bucket_id = 'customer-references' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy customer_refs_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'customer-references' and (storage.foldername(name))[1] = auth.uid()::text);
+
+
+-- ============================================================
+-- 20261128000004_portfolio_management.sql
+-- ============================================================
+
+-- Inspiration Phase 4: business portfolio management. Publishing now requires a title, a platform category and a rights/consent confirmation.
+-- (Rows that were already published before this migration are not affected until they are unpublished and re-published.)
+
+create or replace function public._inspiration_media_sync() returns trigger language plpgsql as $$
+begin
+  if tg_op = 'UPDATE' and new.is_published is distinct from old.is_published and new.status = old.status then
+    new.status := case when new.is_published then 'published' else (case when old.status = 'published' then 'draft' else old.status end) end;
+  end if;
+  new.is_published := (new.status = 'published');
+
+  -- rights confirmation is stamped by the database, never trusted from the client
+  if new.rights_confirmed_at is not null and (tg_op = 'INSERT' or old.rights_confirmed_at is null) then
+    new.rights_confirmed_at := now(); new.rights_confirmed_by := auth.uid();
+  end if;
+  if tg_op = 'UPDATE' then
+    -- once confirmed, the stamp (who/when) is permanent
+    if old.rights_confirmed_at is not null then new.rights_confirmed_at := old.rights_confirmed_at; new.rights_confirmed_by := old.rights_confirmed_by; end if;
+  end if;
+
+  -- going live (draft/approved -> published) needs real metadata + rights confirmation
+  if new.status = 'published' and (tg_op = 'INSERT' or old.status <> 'published') then
+    if btrim(coalesce(new.title, '')) = '' then raise exception 'Add a title before publishing.'; end if;
+    if new.platform_category_id is null then raise exception 'Choose a category before publishing.'; end if;
+    if new.rights_confirmed_at is null then raise exception 'Confirm you have the rights and any needed consent to publish this photo.'; end if;
+  end if;
+
+  if new.status = 'published' and new.published_at is null then new.published_at := now(); end if;
+  if new.status <> 'published' and tg_op = 'UPDATE' and old.status = 'published' then new.published_at := null; end if;
+
+  if new.linked_service_id is not null and not exists
+     (select 1 from public.services s where s.id = new.linked_service_id and s.business_id = new.business_id) then
+    raise exception 'linked service must belong to the same business'; end if;
+  if new.platform_category_id is not null and not exists
+     (select 1 from public.inspiration_categories c where c.id = new.platform_category_id and c.business_id is null) then
+    raise exception 'platform_category_id must reference a platform category'; end if;
+  if new.staff_user_id is not null and not exists
+     (select 1 from public.business_members m where m.business_id = new.business_id and m.user_id = new.staff_user_id) then
+    raise exception 'the artist must be a member of this business'; end if;
+  return new;
+end $$;
+
+-- ───────── real portfolio numbers (aggregates only; no customer identities) ─────────
+create or replace function public.portfolio_stats(p_business uuid)
+returns table (published bigint, drafts bigint, pending bigint, archived bigint, saves bigint, saving_customers bigint)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not (public.has_perm(p_business, 'manage_portfolio') or public.has_perm(p_business, 'view_operational_analytics')) then raise exception 'forbidden'; end if;
+  return query
+    select count(*) filter (where m.status = 'published'), count(*) filter (where m.status in ('draft','changes_requested')),
+           count(*) filter (where m.status = 'pending_review'), count(*) filter (where m.status = 'archived'),
+           (select count(*) from public.inspiration_board_items i join public.inspiration_media p on p.id = i.post_id where p.business_id = p_business),
+           (select count(distinct b.user_id) from public.inspiration_board_items i join public.inspiration_media p on p.id = i.post_id
+              join public.inspiration_boards b on b.id = i.board_id where p.business_id = p_business)
+      from public.inspiration_media m where m.business_id = p_business;
+end $$;
+create or replace function public.portfolio_top_saved(p_business uuid, p_limit integer default 5)
+returns table (post_id uuid, title text, image_url text, saves bigint)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not (public.has_perm(p_business, 'manage_portfolio') or public.has_perm(p_business, 'view_operational_analytics')) then raise exception 'forbidden'; end if;
+  return query
+    select p.id, coalesce(p.title, p.caption), p.image_url, count(i.id)
+      from public.inspiration_media p join public.inspiration_board_items i on i.post_id = p.id
+     where p.business_id = p_business group by p.id order by count(i.id) desc, p.created_at desc limit least(greatest(p_limit, 1), 20);
+end $$;
+grant execute on function public.portfolio_stats(uuid), public.portfolio_top_saved(uuid, integer) to authenticated;
+revoke execute on function public.portfolio_stats(uuid), public.portfolio_top_saved(uuid, integer) from anon, public;
+
+
+-- ============================================================
+-- 20261128000005_portfolio_approval.sql
+-- ============================================================
+
+-- Inspiration Phase 5: staff submissions and the approval workflow.
+-- "Approver" = manage_portfolio (owner always; managers only when the owner grants it per member through the existing access settings).
+-- Staff can create/edit/submit/withdraw their OWN posts; they can never publish, archive or edit approved content.
+
+-- ───────── review history (kept even if the post is later deleted) ─────────
+create table if not exists public.inspiration_reviews (
+  id uuid primary key default gen_random_uuid(),
+  post_id uuid references public.inspiration_media(id) on delete set null,
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  post_title text,
+  actor_user_id uuid references auth.users(id) on delete set null,
+  action text not null check (action in ('submitted','withdrawn','approved','rejected','changes_requested','published','unpublished','archived','restored','draft')),
+  note text,
+  created_at timestamptz not null default clock_timestamp()   -- real time, so entries inside one transaction still sort in order
+);
+create index if not exists inspiration_reviews_post_idx on public.inspiration_reviews (post_id, created_at);
+create index if not exists inspiration_reviews_biz_idx on public.inspiration_reviews (business_id, created_at desc);
+alter table public.inspiration_reviews enable row level security;
+create policy inspiration_reviews_read on public.inspiration_reviews for select using (
+  public.has_perm(business_id, 'manage_portfolio')
+  or exists (select 1 from public.inspiration_media m where m.id = post_id and m.staff_user_id = auth.uid()));
+-- no insert/update/delete policies: history is written only by the trigger below
+
+create or replace function public._inspiration_log() returns trigger language plpgsql security definer set search_path = public as $$
+declare a text;
+begin
+  if tg_op = 'UPDATE' and new.status = old.status then return new; end if;
+  if tg_op = 'INSERT' and new.status = 'draft' then return new; end if;
+  a := nullif(current_setting('hygieia.review_action', true), '');
+  if a is null then
+    a := case new.status when 'published' then 'published' when 'pending_review' then 'submitted' when 'rejected' then 'rejected' when 'changes_requested' then 'changes_requested'
+           when 'archived' then 'archived'
+           else case when tg_op = 'UPDATE' then (case old.status when 'published' then 'unpublished' when 'pending_review' then 'withdrawn' when 'archived' then 'restored' else 'draft' end) else 'draft' end end;
+  end if;
+  insert into public.inspiration_reviews (post_id, business_id, post_title, actor_user_id, action, note)
+    values (new.id, new.business_id, coalesce(new.title, new.caption), auth.uid(), a, nullif(current_setting('hygieia.review_note', true), ''));
+  return new;
+end $$;
+drop trigger if exists inspiration_media_log on public.inspiration_media;
+create trigger inspiration_media_log after insert or update of status on public.inspiration_media for each row execute function public._inspiration_log();
+
+-- ───────── what staff may do to posts ─────────
+create or replace function public._inspiration_staff_guard() returns trigger language plpgsql as $$
+begin
+  if auth.uid() is null or public.has_perm(new.business_id, 'manage_portfolio') then return new; end if;   -- approvers (and server-side jobs) are unrestricted
+  if tg_op = 'INSERT' then
+    if new.staff_user_id is distinct from auth.uid() then raise exception 'You can only add your own work.'; end if;
+    if new.status <> 'draft' then raise exception 'New work starts as a draft. Submit it for approval when it is ready.'; end if;
+    return new;
+  end if;
+  if new.business_id <> old.business_id or new.staff_user_id is distinct from old.staff_user_id then raise exception 'You can only change your own work.'; end if;
+  if old.status not in ('draft','changes_requested','pending_review') then raise exception 'Published or closed work can only be changed by the business owner or an approver.'; end if;
+  if new.status not in ('draft','changes_requested','pending_review') then raise exception 'Only the business owner or an approver can publish work.'; end if;
+  if old.status = 'pending_review' and new.status = 'pending_review' then raise exception 'Withdraw this submission before editing it.'; end if;
+  if new.status <> old.status and not ((old.status in ('draft','changes_requested') and new.status = 'pending_review')
+        or (old.status in ('pending_review','changes_requested') and new.status = 'draft')) then
+    raise exception 'That status change is not allowed.'; end if;
+  return new;
+end $$;
+drop trigger if exists inspiration_media_zguard on public.inspiration_media;   -- "z": runs after the legacy is_published sync, so the FINAL status is checked
+create trigger inspiration_media_zguard before insert or update on public.inspiration_media for each row execute function public._inspiration_staff_guard();
+
+drop policy if exists inspiration_media_read on public.inspiration_media;
+create policy inspiration_media_read on public.inspiration_media for select using (
+  (status = 'published' and public.is_published_business(business_id))
+  or public.has_perm(business_id, 'manage_portfolio')
+  or (staff_user_id = auth.uid() and public.is_business_member(business_id)));
+drop policy if exists inspiration_media_staff_insert on public.inspiration_media;
+create policy inspiration_media_staff_insert on public.inspiration_media for insert
+  with check (staff_user_id = auth.uid() and public.is_business_member(business_id));
+drop policy if exists inspiration_media_staff_update on public.inspiration_media;
+create policy inspiration_media_staff_update on public.inspiration_media for update
+  using (staff_user_id = auth.uid() and public.is_business_member(business_id))
+  with check (staff_user_id = auth.uid() and public.is_business_member(business_id));
+drop policy if exists inspiration_media_staff_delete on public.inspiration_media;
+create policy inspiration_media_staff_delete on public.inspiration_media for delete
+  using (staff_user_id = auth.uid() and status in ('draft','changes_requested') and public.is_business_member(business_id));
+
+-- ───────── workflow ─────────
+create or replace function public._notify_approvers(p_business uuid, p_title text, p_body text) returns void
+language sql security definer set search_path = public as $$
+  insert into public.notifications (user_id, type, title, body, business_id)
+  select m.user_id, 'portfolio_submitted', p_title, p_body, p_business from public.business_members m
+   where m.business_id = p_business and m.user_id is distinct from auth.uid() and (m.role = 'owner' or 'manage_portfolio' = any(m.permissions));
+$$;
+
+create or replace function public.submit_post(p_post uuid, p_note text default null) returns void
+language plpgsql security definer set search_path = public as $$
+declare r public.inspiration_media;
+begin
+  select * into r from public.inspiration_media where id = p_post for update;
+  if not found then raise exception 'Post not found.'; end if;
+  if not ((r.staff_user_id = auth.uid() and public.is_business_member(r.business_id)) or public.has_perm(r.business_id, 'manage_portfolio')) then raise exception 'forbidden'; end if;
+  if r.status not in ('draft','changes_requested') then raise exception 'This post can''t be submitted right now.'; end if;
+  if btrim(coalesce(r.title, '')) = '' then raise exception 'Add a title before submitting.'; end if;
+  if r.platform_category_id is null then raise exception 'Choose a category before submitting.'; end if;
+  if r.rights_confirmed_at is null then raise exception 'Confirm you have the rights and any needed consent before submitting.'; end if;
+  perform set_config('hygieia.review_action', '', true);
+  perform set_config('hygieia.review_note', coalesce(p_note, ''), true);
+  update public.inspiration_media set status = 'pending_review' where id = p_post;
+  perform set_config('hygieia.review_note', '', true);
+  perform public._notify_approvers(r.business_id, 'Portfolio work awaiting approval', coalesce(r.title, 'A new post') || ' was submitted for review.');
+end $$;
+
+create or replace function public.review_post(p_post uuid, p_decision text, p_note text default null) returns void
+language plpgsql security definer set search_path = public as $$
+declare r public.inspiration_media; v_status text; v_action text; v_title text; v_body text;
+begin
+  select * into r from public.inspiration_media where id = p_post for update;
+  if not found then raise exception 'Post not found.'; end if;
+  if not public.has_perm(r.business_id, 'manage_portfolio') then raise exception 'forbidden'; end if;
+  if r.status <> 'pending_review' then raise exception 'This submission has already been handled.'; end if;
+  if p_decision not in ('approve','reject','request_changes') then raise exception 'Invalid decision.'; end if;
+  if p_decision in ('reject','request_changes') and btrim(coalesce(p_note, '')) = '' then raise exception 'Add a note so the team member knows why.'; end if;
+  select case p_decision when 'approve' then 'published' when 'reject' then 'rejected' else 'changes_requested' end,
+         case p_decision when 'approve' then 'approved' when 'reject' then 'rejected' else 'changes_requested' end into v_status, v_action;
+  perform set_config('hygieia.review_action', v_action, true);
+  perform set_config('hygieia.review_note', coalesce(p_note, ''), true);
+  update public.inspiration_media set status = v_status where id = p_post;   -- publishing re-checks title, category and rights in the database
+  perform set_config('hygieia.review_action', '', true);
+  perform set_config('hygieia.review_note', '', true);
+  v_title := case p_decision when 'approve' then 'Your portfolio work was approved' when 'reject' then 'Your portfolio work was not approved' else 'Changes requested on your portfolio work' end;
+  v_body := coalesce(r.title, 'Your post') || case when btrim(coalesce(p_note, '')) <> '' then ': ' || btrim(p_note) else ' is now live.' end;
+  if r.staff_user_id is not null and r.staff_user_id is distinct from auth.uid() then
+    insert into public.notifications (user_id, type, title, body, business_id) values (r.staff_user_id, 'portfolio_' || v_action, v_title, v_body, r.business_id);
+  end if;
+end $$;
+
+-- A staff member's own engagement numbers (saves on their own work).
+create or replace function public.my_post_saves(p_business uuid) returns table (post_id uuid, saves bigint)
+language sql stable security definer set search_path = public as $$
+  select p.id, count(i.id) from public.inspiration_media p left join public.inspiration_board_items i on i.post_id = p.id
+   where p.business_id = p_business and p.staff_user_id = auth.uid() and public.is_business_member(p_business) group by p.id;
+$$;
+grant execute on function public.submit_post(uuid, text), public.review_post(uuid, text, text), public.my_post_saves(uuid) to authenticated;
+revoke execute on function public.submit_post(uuid, text), public.review_post(uuid, text, text), public.my_post_saves(uuid), public._notify_approvers(uuid, text, text) from anon, public;
+
+
+-- ============================================================
+-- 20261128000006_inspiration_embeddings.sql
+-- ============================================================
+
+-- OpenCLIP visual search: embeddings table (doubles as the job queue), automatic queueing, worker RPCs and search RPCs.
+-- Business, staff, service and category are NOT copied here; they are joined from inspiration_media so they can never go stale.
+
+create extension if not exists vector with schema extensions;
+
+create table if not exists public.inspiration_embeddings (
+  media_id        uuid primary key references public.inspiration_media(id) on delete cascade,
+  model           text not null default 'ViT-B-32',
+  pretrained      text not null default 'laion2b_s34b_b79k',
+  dim             integer not null default 512,
+  embedding       extensions.vector(512),
+  image_sha256    text,
+  status          text not null default 'pending' check (status in ('pending','processing','ready','failed')),
+  attempts        integer not null default 0,
+  last_error      text,
+  next_attempt_at timestamptz not null default now(),
+  locked_at       timestamptz,
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now(),
+  constraint inspiration_embeddings_ready_chk check (status <> 'ready' or embedding is not null)
+);
+create index if not exists inspiration_embeddings_queue_idx on public.inspiration_embeddings (next_attempt_at) where status in ('pending','processing');
+create index if not exists inspiration_embeddings_sha_idx on public.inspiration_embeddings (image_sha256, model, pretrained) where status = 'ready';
+create index if not exists inspiration_embeddings_hnsw on public.inspiration_embeddings using hnsw (embedding extensions.vector_cosine_ops) where status = 'ready';
+
+-- Only the service role (the Python worker) touches this table directly. Clients go through the search RPCs.
+alter table public.inspiration_embeddings enable row level security;
+revoke all on public.inspiration_embeddings from anon, authenticated;
+
+-- Queue a job whenever a post is created or its image changes. Uploads are never blocked: this only writes a small row.
+create or replace function public._queue_embedding() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.media_type is distinct from 'image' or new.image_url is null then return new; end if;
+  if tg_op = 'UPDATE' and new.image_url is not distinct from old.image_url then return new; end if;
+  insert into public.inspiration_embeddings (media_id, status) values (new.id, 'pending')
+  on conflict (media_id) do update
+    set status = 'pending', embedding = null, image_sha256 = null, attempts = 0, last_error = null,
+        next_attempt_at = now(), locked_at = null, updated_at = now();
+  return new;
+end $$;
+drop trigger if exists inspiration_media_embed on public.inspiration_media;
+create trigger inspiration_media_embed after insert or update of image_url on public.inspiration_media
+  for each row execute function public._queue_embedding();
+
+-- Backfill existing images.
+insert into public.inspiration_embeddings (media_id)
+select id from public.inspiration_media where media_type = 'image' and image_url is not null
+on conflict (media_id) do nothing;
+
+-- ---------------------------------------------------------------- worker RPCs (service role only)
+create or replace function public.claim_embedding_jobs(p_limit integer default 5)
+returns table (media_id uuid, image_url text, attempts integer)
+language sql security definer set search_path = public as $$
+  with picked as (
+    select e.media_id from public.inspiration_embeddings e
+     where (e.status = 'pending' and e.next_attempt_at <= now())
+        or (e.status = 'processing' and e.locked_at < now() - interval '10 minutes')
+     order by e.next_attempt_at
+     limit least(greatest(coalesce(p_limit, 5), 1), 20)
+     for update skip locked
+  ), upd as (
+    update public.inspiration_embeddings e set status = 'processing', locked_at = now(), updated_at = now()
+      from picked where e.media_id = picked.media_id
+    returning e.media_id, e.attempts
+  )
+  select u.media_id, m.image_url, u.attempts from upd u join public.inspiration_media m on m.id = u.media_id;
+$$;
+
+-- Returns an already computed vector for identical image bytes (same model and weights) so the model is not run twice.
+create or replace function public.embedding_by_hash(p_sha text, p_model text, p_pretrained text)
+returns extensions.vector language sql stable security definer set search_path = public, extensions as $$
+  select embedding from public.inspiration_embeddings
+   where image_sha256 = p_sha and model = p_model and pretrained = p_pretrained and status = 'ready' limit 1;
+$$;
+
+-- Only stores the vector if the image has not changed since the job was claimed (p_image_url must still match).
+create or replace function public.complete_embedding_job(p_media uuid, p_image_url text, p_model text, p_pretrained text, p_dim integer, p_sha text, p_embedding extensions.vector)
+returns boolean language plpgsql security definer set search_path = public, extensions as $$
+declare n integer;
+begin
+  if p_dim <> 512 or extensions.vector_dims(p_embedding) <> 512 then raise exception 'unexpected embedding dimension'; end if;
+  update public.inspiration_embeddings e
+     set embedding = p_embedding, model = p_model, pretrained = p_pretrained, dim = p_dim, image_sha256 = p_sha,
+         status = 'ready', last_error = null, locked_at = null, updated_at = now()
+    from public.inspiration_media m
+   where e.media_id = p_media and m.id = e.media_id and m.image_url = p_image_url;
+  get diagnostics n = row_count;
+  return n = 1;
+end $$;
+
+-- Retry with exponential backoff; after 5 attempts the job is marked failed (visible, not retried).
+create or replace function public.fail_embedding_job(p_media uuid, p_image_url text, p_error text)
+returns text language plpgsql security definer set search_path = public as $$
+declare r text;
+begin
+  update public.inspiration_embeddings e
+     set attempts = e.attempts + 1,
+         status = case when e.attempts + 1 >= 5 then 'failed' else 'pending' end,
+         next_attempt_at = now() + (power(2, e.attempts + 1) || ' minutes')::interval,
+         last_error = left(coalesce(p_error, 'unknown error'), 500), locked_at = null, updated_at = now()
+    from public.inspiration_media m
+   where e.media_id = p_media and m.id = e.media_id and m.image_url = p_image_url
+  returning e.status into r;
+  return r;
+end $$;
+
+revoke all on function public.claim_embedding_jobs(integer), public.embedding_by_hash(text,text,text),
+  public.complete_embedding_job(uuid,text,text,text,integer,text,extensions.vector), public.fail_embedding_job(uuid,text,text) from public, anon, authenticated;
+grant execute on function public.claim_embedding_jobs(integer), public.embedding_by_hash(text,text,text),
+  public.complete_embedding_job(uuid,text,text,text,integer,text,extensions.vector), public.fail_embedding_job(uuid,text,text) to service_role;
+
+-- ---------------------------------------------------------------- search RPCs
+-- SECURITY DEFINER only because clients cannot read the embeddings table; visibility is enforced inside:
+-- published post, active published business. Filters apply before ranking. Same row shape as browse_inspiration plus similarity.
+create or replace function public.search_inspiration_by_embedding(
+  p_embedding extensions.vector, p_business uuid default null, p_staff uuid default null, p_category text default null,
+  p_service uuid default null, p_exclude uuid default null, p_limit integer default 30,
+  p_model text default 'ViT-B-32', p_pretrained text default 'laion2b_s34b_b79k')
+returns table (id uuid, image_url text, media_type text, title text, caption text, description text, tags text[], published_at timestamptz,
+               business_id uuid, business_slug text, business_name text, business_city text, business_verified boolean,
+               category_slug text, category_name text, parent_category_name text, style_name text,
+               service_id uuid, service_name text, service_price_minor integer, service_duration_minutes integer,
+               staff_name text, source text, similarity double precision)
+language sql stable security definer set search_path = public, extensions as $$
+  select m.id, m.image_url, m.media_type, coalesce(m.title, m.caption, s.name), m.caption, m.description, m.tags, m.published_at,
+         b.id, b.slug, b.name, b.city_municipality, b.is_verified,
+         pc.slug, pc.name, ppc.name, s.name,
+         v.id, v.name, v.price_minor, v.duration_minutes,
+         sm.display_name, 'business_portfolio'::text,
+         (1 - (e.embedding <=> p_embedding))::double precision
+    from public.inspiration_embeddings e
+    join public.inspiration_media m on m.id = e.media_id and m.status = 'published'
+    join public.businesses b on b.id = m.business_id and b.is_published and b.status = 'active'
+    left join public.inspiration_categories pc on pc.id = m.platform_category_id
+    left join public.inspiration_categories ppc on ppc.id = pc.parent_id
+    left join public.inspiration_styles s on s.id = m.style_id
+    left join public.services v on v.id = m.linked_service_id and v.is_active
+    left join public.staff_members sm on sm.user_id = m.staff_user_id and sm.business_id = m.business_id
+   where e.status = 'ready' and e.model = p_model and e.pretrained = p_pretrained
+     and p_embedding is not null
+     and (p_business is null or m.business_id = p_business)
+     and (p_staff is null or m.staff_user_id = p_staff)
+     and (p_service is null or m.linked_service_id = p_service)
+     and (p_exclude is null or m.id <> p_exclude)
+     and (p_category is null or pc.slug = p_category or ppc.slug = p_category)
+   order by e.embedding <=> p_embedding
+   limit least(greatest(coalesce(p_limit, 30), 1), 60);
+$$;
+
+-- "More like this": ranks other published posts against a published post's own stored vector.
+create or replace function public.similar_inspiration(p_post uuid, p_limit integer default 12)
+returns table (id uuid, image_url text, media_type text, title text, caption text, description text, tags text[], published_at timestamptz,
+               business_id uuid, business_slug text, business_name text, business_city text, business_verified boolean,
+               category_slug text, category_name text, parent_category_name text, style_name text,
+               service_id uuid, service_name text, service_price_minor integer, service_duration_minutes integer,
+               staff_name text, source text, similarity double precision)
+language sql stable security definer set search_path = public, extensions as $$
+  select r.* from public.inspiration_embeddings src
+    join public.inspiration_media sm_ on sm_.id = src.media_id and sm_.status = 'published'
+    join public.businesses sb on sb.id = sm_.business_id and sb.is_published and sb.status = 'active'
+    cross join lateral public.search_inspiration_by_embedding(src.embedding, null, null, null, null, p_post, p_limit, src.model, src.pretrained) r
+   where src.media_id = p_post and src.status = 'ready';
+$$;
+
+revoke all on function public.search_inspiration_by_embedding(extensions.vector,uuid,uuid,text,uuid,uuid,integer,text,text), public.similar_inspiration(uuid,integer) from public;
+grant execute on function public.search_inspiration_by_embedding(extensions.vector,uuid,uuid,text,uuid,uuid,integer,text,text), public.similar_inspiration(uuid,integer) to anon, authenticated, service_role;
+
+
+-- ============================================================
+-- 20261128000007_look_near_me.sql
+-- ============================================================
+
+-- Phase 7: "Find this look near me". Same visibility rules and result shape as search_inspiration_by_embedding, plus a radius filter.
+-- Privacy: the customer's position is rounded to 2 decimals (about 1 km) here as well and is never stored (the function is STABLE).
+-- Only the business's PUBLIC pin is used (exact or approximate); hidden / after_booking businesses are excluded and no business
+-- coordinates are returned. The distance is coarse: rounded UP to a whole kilometre.
+
+create or replace function public.search_inspiration_near(
+  p_embedding extensions.vector, p_lat double precision, p_lng double precision, p_radius_km double precision default 10,
+  p_category text default null, p_service uuid default null, p_exclude uuid default null, p_limit integer default 30,
+  p_model text default 'ViT-B-32', p_pretrained text default 'laion2b_s34b_b79k')
+returns table (id uuid, image_url text, media_type text, title text, caption text, description text, tags text[], published_at timestamptz,
+               business_id uuid, business_slug text, business_name text, business_city text, business_verified boolean,
+               category_slug text, category_name text, parent_category_name text, style_name text,
+               service_id uuid, service_name text, service_price_minor integer, service_duration_minutes integer,
+               staff_name text, source text, similarity double precision, distance_km double precision)
+language sql stable security definer set search_path = public, extensions as $$
+  with q as (
+    select round(p_lat::numeric, 2)::double precision as lat, round(p_lng::numeric, 2)::double precision as lng,
+           least(greatest(coalesce(p_radius_km, 10), 1), 50) as rad
+     where p_embedding is not null and p_lat between -90 and 90 and p_lng between -180 and 180
+  )
+  select m.id, m.image_url, m.media_type, coalesce(m.title, m.caption, s.name), m.caption, m.description, m.tags, m.published_at,
+         b.id, b.slug, b.name, b.city_municipality, b.is_verified,
+         pc.slug, pc.name, ppc.name, s.name,
+         v.id, v.name, v.price_minor, v.duration_minutes,
+         sm.display_name, 'business_portfolio'::text,
+         (1 - (e.embedding <=> p_embedding))::double precision,
+         ceil(d.km)::double precision
+    from q
+    join public.businesses b on b.is_published and b.status = 'active'
+     and b.latitude between q.lat - q.rad / 111.32 - 0.01 and q.lat + q.rad / 111.32 + 0.01
+     and b.longitude between q.lng - q.rad / (111.32 * greatest(cos(radians(q.lat)), 0.01)) - 0.01 and q.lng + q.rad / (111.32 * greatest(cos(radians(q.lat)), 0.01)) + 0.01
+    cross join lateral public._public_pin(b.latitude, b.longitude, b.location_visibility, b.id) pin
+    cross join lateral (select 2 * 6371 * asin(sqrt(least(1, power(sin(radians(pin.lat - q.lat) / 2), 2)
+                         + cos(radians(q.lat)) * cos(radians(pin.lat)) * power(sin(radians(pin.lng - q.lng) / 2), 2)))) as km) d
+    join public.inspiration_media m on m.business_id = b.id and m.status = 'published'
+    join public.inspiration_embeddings e on e.media_id = m.id and e.status = 'ready' and e.model = p_model and e.pretrained = p_pretrained
+    left join public.inspiration_categories pc on pc.id = m.platform_category_id
+    left join public.inspiration_categories ppc on ppc.id = pc.parent_id
+    left join public.inspiration_styles s on s.id = m.style_id
+    left join public.services v on v.id = m.linked_service_id and v.is_active
+    left join public.staff_members sm on sm.user_id = m.staff_user_id and sm.business_id = m.business_id
+   where d.km <= q.rad
+     and (p_service is null or m.linked_service_id = p_service)
+     and (p_exclude is null or m.id <> p_exclude)
+     and (p_category is null or pc.slug = p_category or ppc.slug = p_category)
+   order by e.embedding <=> p_embedding
+   limit least(greatest(coalesce(p_limit, 30), 1), 60);
+$$;
+
+revoke all on function public.search_inspiration_near(extensions.vector,double precision,double precision,double precision,text,uuid,uuid,integer,text,text) from public;
+grant execute on function public.search_inspiration_near(extensions.vector,double precision,double precision,double precision,text,uuid,uuid,integer,text,text) to anon, authenticated, service_role;
+
+
+-- ============================================================
+-- 20261128000008_booking_references.sql
+-- ============================================================
+
+-- Phase 8: attach inspiration (a published post or the customer's own private reference photo) to a booking.
+-- The booking engine is unchanged; references are written after create_booking succeeds and are removed when the booking is lost.
+
+create table if not exists public.booking_references (
+  id             uuid primary key default gen_random_uuid(),
+  appointment_id uuid not null references public.appointments(id) on delete cascade,
+  user_id        uuid not null references auth.users(id) on delete cascade,
+  post_id        uuid references public.inspiration_media(id) on delete cascade,
+  reference_id   uuid references public.customer_references(id) on delete cascade,
+  created_at     timestamptz not null default now(),
+  constraint booking_references_one_source check ((post_id is not null)::int + (reference_id is not null)::int = 1)
+);
+create unique index if not exists booking_references_post_uq on public.booking_references (appointment_id, post_id) where post_id is not null;
+create unique index if not exists booking_references_ref_uq on public.booking_references (appointment_id, reference_id) where reference_id is not null;
+create index if not exists booking_references_appt_idx on public.booking_references (appointment_id);
+create index if not exists booking_references_post_idx on public.booking_references (post_id) where post_id is not null;
+
+alter table public.booking_references enable row level security;
+revoke all on public.booking_references from anon, authenticated;
+grant select on public.booking_references to authenticated;
+-- Read = anyone who can already read that appointment (the customer, owners/managers, the assigned professional). RLS on appointments applies inside.
+create policy booking_references_read on public.booking_references for select to authenticated
+  using (exists (select 1 from public.appointments a where a.id = booking_references.appointment_id));
+
+-- Maximum 5 per booking.
+create or replace function public._booking_refs_limit() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if (select count(*) from public.booking_references where appointment_id = new.appointment_id) >= 5 then raise exception 'too_many_references'; end if;
+  return new;
+end $$;
+drop trigger if exists booking_references_limit on public.booking_references;
+create trigger booking_references_limit before insert on public.booking_references for each row execute function public._booking_refs_limit();
+
+-- A customer's private photo becomes readable to the business ONLY while a booking reference points at it (and only to people who can read that booking).
+create policy customer_references_shared_read on public.customer_references for select to authenticated
+  using (exists (select 1 from public.booking_references br where br.reference_id = customer_references.id));
+create policy customer_refs_booking_read on storage.objects for select to authenticated
+  using (bucket_id = 'customer-references' and exists (select 1 from public.customer_references r where r.storage_path = storage.objects.name));
+
+-- ---------------------------------------------------------------- writes (customer only, live bookings only)
+create or replace function public.attach_booking_references(p_appointment uuid, p_posts uuid[] default '{}', p_references uuid[] default '{}')
+returns integer language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); a public.appointments;
+begin
+  if uid is null then raise exception 'not authenticated'; end if;
+  select * into a from public.appointments where id = p_appointment;
+  if not found or a.customer_user_id <> uid then raise exception 'forbidden'; end if;
+  if a.status not in ('pending_payment', 'confirmed') then raise exception 'booking_not_active'; end if;
+
+  -- only published work of a published business; anything else is skipped silently (nothing about unpublished posts leaks)
+  insert into public.booking_references (appointment_id, user_id, post_id)
+  select a.id, uid, m.id from public.inspiration_media m
+    join public.businesses b on b.id = m.business_id and b.is_published and b.status = 'active'
+   where m.id = any (coalesce(p_posts, '{}')) and m.status = 'published'
+  on conflict do nothing;
+  -- only the caller's own private photos; someone else's ids are skipped silently
+  insert into public.booking_references (appointment_id, user_id, reference_id)
+  select a.id, uid, r.id from public.customer_references r where r.id = any (coalesce(p_references, '{}')) and r.user_id = uid
+  on conflict do nothing;
+  return (select count(*)::int from public.booking_references where appointment_id = a.id);
+end $$;
+
+create or replace function public.detach_booking_reference(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare n integer;
+begin
+  delete from public.booking_references br using public.appointments a
+   where br.id = p_id and a.id = br.appointment_id and a.customer_user_id = auth.uid() and a.status in ('pending_payment', 'confirmed');
+  get diagnostics n = row_count;
+  if n = 0 then raise exception 'forbidden'; end if;
+end $$;
+
+-- ---------------------------------------------------------------- read (same audience as the appointment itself)
+create or replace function public.get_booking_references(p_appointment uuid)
+returns table (id uuid, post_id uuid, reference_id uuid, image_url text, title text, business_name text, business_slug text,
+               post_available boolean, reference_path text, reference_title text, created_at timestamptz)
+language plpgsql stable security definer set search_path = public as $$
+declare uid uuid := auth.uid(); a public.appointments; v_team boolean;
+begin
+  if uid is null then return; end if;
+  select * into a from public.appointments x where x.id = p_appointment;
+  if not found then return; end if;
+  -- coalesce: for someone who is not the assigned professional the comparison is NULL, which must count as "no" (a NULL here would skip the exit below)
+  v_team := coalesce(public.has_perm(a.business_id, 'view_all_appointments'), false) or coalesce(a.staff_id is not null and a.staff_id = public._my_staff_id(a.business_id), false);
+  if a.customer_user_id <> uid and not v_team then return; end if;
+  return query
+    select br.id, br.post_id, br.reference_id,
+           case when ok.visible then m.image_url end, case when ok.visible then coalesce(m.title, m.caption) end,
+           case when ok.visible then b.name end, case when ok.visible then b.slug::text end,
+           (br.post_id is null) or ok.visible,
+           r.storage_path, r.title, br.created_at
+      from public.booking_references br
+      left join public.inspiration_media m on m.id = br.post_id
+      left join public.businesses b on b.id = m.business_id
+      left join public.customer_references r on r.id = br.reference_id
+      cross join lateral (select (m.status = 'published' and b.is_published and b.status = 'active') or (v_team and m.business_id = a.business_id) as visible) ok
+     where br.appointment_id = a.id
+     order by br.created_at;
+end $$;
+
+-- ---------------------------------------------------------------- no orphans: a lost booking takes its references with it
+create or replace function public._purge_booking_references() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.status in ('cancelled_by_customer', 'cancelled_by_business', 'expired', 'refunded') and old.status is distinct from new.status then
+    delete from public.booking_references where appointment_id = new.id;
+  end if;
+  return new;
+end $$;
+drop trigger if exists appointments_purge_references on public.appointments;
+create trigger appointments_purge_references after update of status on public.appointments for each row execute function public._purge_booking_references();
+
+revoke all on function public.attach_booking_references(uuid,uuid[],uuid[]), public.detach_booking_reference(uuid), public.get_booking_references(uuid) from public, anon;
+grant execute on function public.attach_booking_references(uuid,uuid[],uuid[]), public.detach_booking_reference(uuid), public.get_booking_references(uuid) to authenticated;
+
+
+-- ============================================================
+-- 20261128000009_analytics_moderation.sql
+-- ============================================================
+
+-- Inspiration Phase 9: engagement analytics, content reports, admin moderation. See docs/ANALYTICS_MODERATION_PLAN.md.
+
+-- ───────── analytics events (RPC-only) ─────────
+create table if not exists public.inspiration_events (
+  id bigint generated always as identity primary key,
+  post_id uuid not null references public.inspiration_media(id) on delete cascade,
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  event_type text not null check (event_type in ('view','share','service_click','profile_click','search_appearance')),
+  created_at timestamptz not null default now()
+);
+create index if not exists inspiration_events_post_idx on public.inspiration_events (post_id, event_type, created_at);
+create index if not exists inspiration_events_biz_idx on public.inspiration_events (business_id, created_at);
+create index if not exists inspiration_events_dedupe_idx on public.inspiration_events (user_id, post_id, event_type, created_at desc);
+alter table public.inspiration_events enable row level security;
+revoke all on public.inspiration_events from anon, authenticated;
+
+create or replace function public.record_inspiration_events(p_posts uuid[], p_type text) returns integer
+language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := auth.uid(); n integer;
+begin
+  if v_uid is null then return 0; end if;                                   -- signed-out traffic is not recorded
+  if p_type is null or p_type not in ('view','share','service_click','profile_click','search_appearance') then raise exception 'Unknown event type.'; end if;
+  if p_posts is null or cardinality(p_posts) = 0 then return 0; end if;
+  if cardinality(p_posts) > 50 then raise exception 'Too many posts in one call.'; end if;
+  if (select count(*) from public.inspiration_events where user_id = v_uid and created_at > now() - interval '1 hour') >= 600 then
+    raise exception 'Too many events. Please try again later.'; end if;
+  insert into public.inspiration_events (post_id, business_id, user_id, event_type)
+  select p.id, p.business_id, v_uid, p_type
+    from public.inspiration_media p
+   where p.id = any(p_posts) and p.status = 'published' and public.is_published_business(p.business_id)
+     and not public.is_business_member(p.business_id)
+     and not exists (select 1 from public.inspiration_events e where e.user_id = v_uid and e.post_id = p.id and e.event_type = p_type and e.created_at > now() - interval '30 minutes');
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
+create or replace function public.post_analytics(p_business uuid, p_days integer default 30)
+returns table (post_id uuid, title text, status text, image_url text, views bigint, unique_viewers bigint, saves bigint, shares bigint,
+               service_clicks bigint, profile_clicks bigint, search_appearances bigint, bookings_started bigint, bookings_confirmed bigint)
+language plpgsql stable security definer set search_path = public as $$
+declare v_days integer := least(greatest(coalesce(p_days, 30), 1), 365); v_since timestamptz; v_all boolean;
+begin
+  v_since := now() - make_interval(days => v_days);
+  v_all := public.has_perm(p_business, 'view_operational_analytics');
+  if not v_all and not public.is_business_member(p_business) then raise exception 'forbidden'; end if;
+  return query
+  select p.id, p.title, p.status, p.image_url,
+    (select count(*) from public.inspiration_events e where e.post_id = p.id and e.event_type = 'view' and e.created_at >= v_since),
+    (select count(distinct e.user_id) from public.inspiration_events e where e.post_id = p.id and e.event_type = 'view' and e.created_at >= v_since),
+    (select count(*) from public.inspiration_board_items i where i.post_id = p.id and i.created_at >= v_since),
+    (select count(*) from public.inspiration_events e where e.post_id = p.id and e.event_type = 'share' and e.created_at >= v_since),
+    (select count(*) from public.inspiration_events e where e.post_id = p.id and e.event_type = 'service_click' and e.created_at >= v_since),
+    (select count(*) from public.inspiration_events e where e.post_id = p.id and e.event_type = 'profile_click' and e.created_at >= v_since),
+    (select count(*) from public.inspiration_events e where e.post_id = p.id and e.event_type = 'search_appearance' and e.created_at >= v_since),
+    (select count(distinct r.appointment_id) from public.booking_references r where r.post_id = p.id and r.created_at >= v_since),
+    (select count(distinct r.appointment_id) from public.booking_references r join public.appointments a on a.id = r.appointment_id
+      where r.post_id = p.id and r.created_at >= v_since and a.status in ('confirmed','completed'))
+  from public.inspiration_media p
+  where p.business_id = p_business and (v_all or p.staff_user_id = auth.uid())
+  order by p.created_at desc;
+end $$;
+
+-- ───────── reports + moderation ─────────
+alter table public.inspiration_media add column if not exists moderation_hold boolean not null default false;
+
+create table if not exists public.content_reports (
+  id uuid primary key default gen_random_uuid(),
+  post_id uuid not null references public.inspiration_media(id) on delete cascade,
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  reporter_id uuid references auth.users(id) on delete set null,
+  reason text not null check (reason in ('not_the_business_work','misleading','inappropriate','no_consent','copyright','other')),
+  details text check (details is null or char_length(details) <= 500),
+  status text not null default 'open' check (status in ('open','actioned','dismissed')),
+  handled_by uuid references auth.users(id) on delete set null,
+  handled_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists content_reports_one_open on public.content_reports (post_id, reporter_id) where status = 'open';
+create index if not exists content_reports_queue_idx on public.content_reports (status, created_at);
+alter table public.content_reports enable row level security;
+revoke all on public.content_reports from anon, authenticated;
+grant select on public.content_reports to authenticated;
+drop policy if exists content_reports_own_read on public.content_reports;
+create policy content_reports_own_read on public.content_reports for select using (reporter_id = auth.uid() or public.is_admin());
+
+create table if not exists public.moderation_actions (
+  id uuid primary key default gen_random_uuid(),
+  post_id uuid references public.inspiration_media(id) on delete set null,
+  business_id uuid references public.businesses(id) on delete set null,
+  admin_id uuid references auth.users(id) on delete set null,
+  action text not null check (action in ('take_down','dismiss','restore')),
+  note text,
+  created_at timestamptz not null default now()
+);
+alter table public.moderation_actions enable row level security;
+revoke all on public.moderation_actions from anon, authenticated;
+grant select on public.moderation_actions to authenticated;
+drop policy if exists moderation_actions_admin_read on public.moderation_actions;
+create policy moderation_actions_admin_read on public.moderation_actions for select using (public.is_admin());
+
+-- staff guard: admins acting through moderate_post are allowed past it
+create or replace function public._inspiration_staff_guard() returns trigger language plpgsql as $$
+begin
+  if auth.uid() is null or public.has_perm(new.business_id, 'manage_portfolio')
+     or (public.is_admin() and coalesce(current_setting('hygieia.moderation', true), '') = 'on') then return new; end if;
+  if tg_op = 'INSERT' then
+    if new.staff_user_id is distinct from auth.uid() then raise exception 'You can only add your own work.'; end if;
+    if new.status <> 'draft' then raise exception 'New work starts as a draft. Submit it for approval when it is ready.'; end if;
+    return new;
+  end if;
+  if new.business_id <> old.business_id or new.staff_user_id is distinct from old.staff_user_id then raise exception 'You can only change your own work.'; end if;
+  if old.status not in ('draft','changes_requested','pending_review') then raise exception 'Published or closed work can only be changed by the business owner or an approver.'; end if;
+  if new.status not in ('draft','changes_requested','pending_review') then raise exception 'Only the business owner or an approver can publish work.'; end if;
+  if old.status = 'pending_review' and new.status = 'pending_review' then raise exception 'Withdraw this submission before editing it.'; end if;
+  if new.status <> old.status and not ((old.status in ('draft','changes_requested') and new.status = 'pending_review')
+        or (old.status in ('pending_review','changes_requested') and new.status = 'draft')) then
+    raise exception 'That status change is not allowed.'; end if;
+  return new;
+end $$;
+
+-- the hold can only be changed by an admin through moderate_post; a held post can never be published
+create or replace function public._inspiration_moderation_guard() returns trigger language plpgsql as $$
+declare v_mod boolean := public.is_admin() and coalesce(current_setting('hygieia.moderation', true), '') = 'on';
+begin
+  if tg_op = 'INSERT' then if not v_mod then new.moderation_hold := false; end if;
+  elsif not v_mod then new.moderation_hold := old.moderation_hold; end if;
+  if new.moderation_hold and new.status = 'published' then raise exception 'This post was removed by HYGIEIA moderation and can''t be published.'; end if;
+  return new;
+end $$;
+drop trigger if exists inspiration_media_zzmod on public.inspiration_media;
+create trigger inspiration_media_zzmod before insert or update on public.inspiration_media for each row execute function public._inspiration_moderation_guard();
+
+create or replace function public.report_post(p_post uuid, p_reason text, p_details text default null) returns void
+language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := auth.uid(); p public.inspiration_media;
+begin
+  if v_uid is null then raise exception 'Sign in to report a post.'; end if;
+  if p_reason is null or p_reason not in ('not_the_business_work','misleading','inappropriate','no_consent','copyright','other') then raise exception 'Choose a reason.'; end if;
+  select * into p from public.inspiration_media where id = p_post;
+  if not found or p.status <> 'published' or not public.is_published_business(p.business_id) then raise exception 'Post not found.'; end if;
+  if public.is_business_member(p.business_id) then raise exception 'You can''t report your own business''s post.'; end if;
+  if (select count(*) from public.content_reports where reporter_id = v_uid and created_at > now() - interval '1 day') >= 10 then raise exception 'Too many reports today. Please try again tomorrow.'; end if;
+  insert into public.content_reports (post_id, business_id, reporter_id, reason, details)
+  values (p_post, p.business_id, v_uid, p_reason, nullif(btrim(left(coalesce(p_details, ''), 500)), ''))
+  on conflict do nothing;
+end $$;
+
+create or replace function public.admin_report_queue(p_status text default 'open')
+returns table (post_id uuid, title text, image_url text, business_id uuid, business_name text, post_status text, moderation_hold boolean,
+               report_count bigint, reasons text[], details text[], first_reported_at timestamptz)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'forbidden'; end if;
+  if p_status not in ('open','actioned','dismissed') then raise exception 'Unknown status.'; end if;
+  return query
+  select p.id, p.title, p.image_url, p.business_id, b.name, p.status, p.moderation_hold, count(r.id),
+         array_agg(distinct r.reason), array_remove(array_agg(r.details order by r.created_at), null), min(r.created_at)
+    from public.content_reports r join public.inspiration_media p on p.id = r.post_id join public.businesses b on b.id = p.business_id
+   where r.status = p_status
+   group by p.id, b.name
+   order by count(r.id) desc, min(r.created_at);
+end $$;
+
+create or replace function public.moderate_post(p_post uuid, p_action text, p_note text default null) returns void
+language plpgsql security definer set search_path = public as $$
+declare p public.inspiration_media; v_note text := nullif(btrim(coalesce(p_note, '')), '');
+begin
+  if not public.is_admin() then raise exception 'forbidden'; end if;
+  if p_action not in ('take_down','dismiss','restore') then raise exception 'Unknown action.'; end if;
+  select * into p from public.inspiration_media where id = p_post for update;
+  if not found then raise exception 'Post not found.'; end if;
+  if p_action = 'take_down' and v_note is null then raise exception 'Add a note explaining the takedown.'; end if;
+  perform set_config('hygieia.moderation', 'on', true);
+  if p_action = 'take_down' then
+    update public.inspiration_media set moderation_hold = true, status = 'rejected' where id = p_post;
+    update public.content_reports set status = 'actioned', handled_by = auth.uid(), handled_at = now() where post_id = p_post and status = 'open';
+  elsif p_action = 'dismiss' then
+    update public.content_reports set status = 'dismissed', handled_by = auth.uid(), handled_at = now() where post_id = p_post and status = 'open';
+  else
+    if not p.moderation_hold then raise exception 'This post is not under a moderation hold.'; end if;
+    update public.inspiration_media set moderation_hold = false, status = 'draft' where id = p_post;
+  end if;
+  perform set_config('hygieia.moderation', '', true);
+  insert into public.moderation_actions (post_id, business_id, admin_id, action, note) values (p_post, p.business_id, auth.uid(), p_action, v_note);
+  if p_action <> 'dismiss' then
+    insert into public.notifications (user_id, type, title, body, business_id)
+    select u, 'portfolio_moderation',
+           case p_action when 'take_down' then 'A portfolio post was removed by HYGIEIA' else 'A removed portfolio post was restored to drafts' end,
+           coalesce(p.title, 'A post') || coalesce(': ' || v_note, ''), p.business_id
+      from (select m.user_id u from public.business_members m where m.business_id = p.business_id and m.role = 'owner'
+            union select p.staff_user_id where p.staff_user_id is not null) z;
+  end if;
+end $$;
+
+revoke execute on function public.record_inspiration_events(uuid[], text), public.post_analytics(uuid, integer), public.report_post(uuid, text, text),
+  public.admin_report_queue(text), public.moderate_post(uuid, text, text) from public, anon;
+grant execute on function public.record_inspiration_events(uuid[], text), public.post_analytics(uuid, integer), public.report_post(uuid, text, text),
+  public.admin_report_queue(text), public.moderate_post(uuid, text, text) to authenticated;
+
+
+-- ============================================================
+-- 20261128000010_ai_studio.sql
+-- ============================================================
+
+-- AI Studio Phase 1: Create My Look (nails first). See docs/AI_STUDIO_PLAN.md.
+-- Design rules: customers can READ their own rows; every write that costs money or changes quota goes through service-role-only functions
+-- called by the trusted server (src/app/api/studio/*). Files live in a PRIVATE bucket. Nothing here is ever public.
+
+-- ───────── configuration (data, not code) ─────────
+create table if not exists public.ai_studio_categories (
+  slug text primary key, name text not null, is_active boolean not null default false, sort_order integer not null default 0
+);
+insert into public.ai_studio_categories (slug, name, is_active, sort_order) values
+  ('nails', 'Nails', true, 1), ('hair', 'Hair', false, 2), ('lashes', 'Lashes', false, 3), ('tattoos', 'Tattoos', false, 4)
+on conflict (slug) do nothing;
+
+create table if not exists public.ai_studio_limits (
+  tier text primary key, monthly_generations integer not null check (monthly_generations >= 0), daily_generations integer not null check (daily_generations >= 0)
+);
+insert into public.ai_studio_limits (tier, monthly_generations, daily_generations) values ('free', 5, 3) on conflict (tier) do nothing;
+
+-- key/value switches. 'enabled' is the global kill switch; 'consent_version' is the disclosure version customers must have accepted.
+create table if not exists public.ai_studio_settings (key text primary key, value jsonb not null);
+insert into public.ai_studio_settings (key, value) values ('enabled', 'true'::jsonb), ('consent_version', '1'::jsonb) on conflict (key) do nothing;
+
+alter table public.ai_studio_categories enable row level security;
+alter table public.ai_studio_limits enable row level security;
+alter table public.ai_studio_settings enable row level security;
+revoke all on public.ai_studio_categories, public.ai_studio_limits, public.ai_studio_settings from anon, authenticated;
+grant select on public.ai_studio_categories to authenticated;
+create policy ai_studio_categories_read on public.ai_studio_categories for select to authenticated using (true);
+
+-- ───────── consent to send content to the AI provider ─────────
+create table if not exists public.ai_studio_consents (
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  version integer not null, accepted_at timestamptz not null default now(),
+  primary key (user_id, version)
+);
+alter table public.ai_studio_consents enable row level security;
+revoke all on public.ai_studio_consents from anon, authenticated;
+grant select on public.ai_studio_consents to authenticated;
+create policy ai_studio_consents_own on public.ai_studio_consents for select to authenticated using (user_id = auth.uid());
+
+-- ───────── sessions, generations, saved designs, usage ─────────
+create table if not exists public.ai_studio_sessions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  category text not null references public.ai_studio_categories(slug),
+  mode text not null default 'create_look' check (mode in ('create_look')),   -- 'try_on' is added by a later phase
+  title text, status text not null default 'active' check (status in ('active','archived')),
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now()
+);
+create index if not exists ai_studio_sessions_user_idx on public.ai_studio_sessions (user_id, updated_at desc);
+
+create table if not exists public.ai_studio_generations (
+  id uuid primary key default gen_random_uuid(),
+  session_id uuid not null references public.ai_studio_sessions(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  parent_generation_id uuid references public.ai_studio_generations(id) on delete set null,
+  generation_type text not null check (generation_type in ('create','refine')),
+  category text not null references public.ai_studio_categories(slug),
+  provider text not null, model text not null,
+  title text,
+  input_description text check (char_length(input_description) <= 1000),
+  preferences jsonb not null default '{}'::jsonb,
+  prompt text not null,
+  reference_id uuid references public.customer_references(id) on delete set null,
+  output_path text,
+  status text not null default 'pending' check (status in ('pending','processing','completed','failed')),
+  error_code text, error_message text,
+  idempotency_key text not null check (char_length(idempotency_key) between 8 and 80),
+  duration_ms integer,
+  created_at timestamptz not null default now(), started_at timestamptz, completed_at timestamptz,
+  constraint ai_generation_done_has_output check (status <> 'completed' or output_path is not null)
+);
+create unique index if not exists ai_studio_generations_idem_uq on public.ai_studio_generations (user_id, idempotency_key);
+create index if not exists ai_studio_generations_user_idx on public.ai_studio_generations (user_id, created_at desc);
+create index if not exists ai_studio_generations_session_idx on public.ai_studio_generations (session_id, created_at);
+
+create table if not exists public.ai_studio_saved_designs (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  generation_id uuid not null references public.ai_studio_generations(id) on delete cascade,
+  title text, created_at timestamptz not null default now(),
+  unique (user_id, generation_id)
+);
+
+create table if not exists public.ai_studio_generation_usage (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  generation_id uuid references public.ai_studio_generations(id) on delete set null,   -- usage history survives deleting the design
+  provider text not null, model text not null,
+  usage_units numeric not null default 1, estimated_cost_usd numeric not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists ai_studio_usage_user_idx on public.ai_studio_generation_usage (user_id, created_at desc);
+
+alter table public.ai_studio_sessions enable row level security;
+alter table public.ai_studio_generations enable row level security;
+alter table public.ai_studio_saved_designs enable row level security;
+alter table public.ai_studio_generation_usage enable row level security;
+revoke all on public.ai_studio_sessions, public.ai_studio_generations, public.ai_studio_saved_designs, public.ai_studio_generation_usage from anon, authenticated;
+grant select on public.ai_studio_sessions, public.ai_studio_generations, public.ai_studio_generation_usage to authenticated;
+grant select, insert, delete on public.ai_studio_saved_designs to authenticated;
+create policy ai_studio_sessions_own on public.ai_studio_sessions for select to authenticated using (user_id = auth.uid());
+create policy ai_studio_generations_own on public.ai_studio_generations for select to authenticated using (user_id = auth.uid());
+create policy ai_studio_usage_own on public.ai_studio_generation_usage for select to authenticated using (user_id = auth.uid());
+create policy ai_studio_saved_own_read on public.ai_studio_saved_designs for select to authenticated using (user_id = auth.uid());
+create policy ai_studio_saved_own_delete on public.ai_studio_saved_designs for delete to authenticated using (user_id = auth.uid());
+create policy ai_studio_saved_own_insert on public.ai_studio_saved_designs for insert to authenticated
+  with check (user_id = auth.uid() and exists (select 1 from public.ai_studio_generations g where g.id = generation_id and g.user_id = auth.uid() and g.status = 'completed'));
+
+-- ───────── private storage: written ONLY by the server (service role); the owner can read and delete their own folder ─────────
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('ai-studio', 'ai-studio', false, 5242880, array['image/png','image/jpeg','image/webp'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+create policy ai_studio_files_read on storage.objects for select to authenticated
+  using (bucket_id = 'ai-studio' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy ai_studio_files_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'ai-studio' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- ───────── customer-facing functions ─────────
+create or replace function public._studio_setting(p_key text) returns jsonb language sql stable security definer set search_path = public as $$
+  select value from public.ai_studio_settings where key = p_key $$;
+-- every customer is 'free' until a subscription tier exists; the limits themselves live in ai_studio_limits
+create or replace function public._studio_tier(p_user uuid) returns text language sql stable as $$ select 'free'::text $$;
+
+create or replace function public.studio_usage()
+returns table (tier text, monthly_limit integer, monthly_used integer, daily_limit integer, daily_used integer, resets_at timestamptz, enabled boolean, consent_version integer, consented boolean)
+language plpgsql stable security definer set search_path = public as $$
+declare uid uuid := auth.uid(); t text; l public.ai_studio_limits; v integer;
+begin
+  if uid is null then return; end if;
+  t := public._studio_tier(uid); select * into l from public.ai_studio_limits where ai_studio_limits.tier = t;
+  v := coalesce((public._studio_setting('consent_version'))::text::integer, 1);
+  return query select t, l.monthly_generations,
+    (select count(*)::int from public.ai_studio_generations g where g.user_id = uid and g.created_at >= date_trunc('month', now())
+       and (g.status = 'completed' or (g.status in ('pending','processing') and g.created_at > now() - interval '5 minutes'))),
+    l.daily_generations,
+    (select count(*)::int from public.ai_studio_generations g where g.user_id = uid and g.created_at >= date_trunc('day', now())
+       and (g.status = 'completed' or (g.status in ('pending','processing') and g.created_at > now() - interval '5 minutes'))),
+    date_trunc('month', now()) + interval '1 month',
+    coalesce((public._studio_setting('enabled'))::text::boolean, false), v,
+    exists (select 1 from public.ai_studio_consents c where c.user_id = uid and c.version >= v);
+end $$;
+
+create or replace function public.studio_accept_consent() returns void language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); v integer := coalesce((public._studio_setting('consent_version'))::text::integer, 1);
+begin
+  if uid is null then raise exception 'Sign in to use AI Studio.'; end if;
+  insert into public.ai_studio_consents (user_id, version) values (uid, v) on conflict do nothing;
+end $$;
+
+-- Deleting returns the storage paths so the app can remove the files. Descendant designs keep their own images (parent link is just cleared).
+create or replace function public.studio_delete_generation(p_id uuid) returns text[] language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); p text;
+begin
+  if uid is null then raise exception 'Sign in to use AI Studio.'; end if;
+  delete from public.ai_studio_generations where id = p_id and user_id = uid returning output_path into p;
+  if not found then raise exception 'Design not found.'; end if;
+  return case when p is null then '{}'::text[] else array[p] end;
+end $$;
+create or replace function public.studio_delete_session(p_id uuid) returns text[] language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); paths text[];
+begin
+  if uid is null then raise exception 'Sign in to use AI Studio.'; end if;
+  if not exists (select 1 from public.ai_studio_sessions where id = p_id and user_id = uid) then raise exception 'Session not found.'; end if;
+  select coalesce(array_agg(output_path) filter (where output_path is not null), '{}') into paths from public.ai_studio_generations where session_id = p_id and user_id = uid;
+  delete from public.ai_studio_sessions where id = p_id and user_id = uid;
+  return paths;
+end $$;
+
+-- ───────── server-only functions (service role). They take the user id explicitly because the server has already verified the token. ─────────
+create or replace function public.studio_begin_generation(
+  p_user uuid, p_session uuid, p_category text, p_type text, p_parent uuid, p_title text, p_description text, p_prefs jsonb, p_prompt text,
+  p_reference uuid, p_key text, p_provider text, p_model text)
+returns table (generation_id uuid, session_id uuid, status text, reused boolean, error_code text)
+language plpgsql security definer set search_path = public as $$
+declare g public.ai_studio_generations; s uuid; l public.ai_studio_limits; v integer; mth integer; dly integer; busy integer; par public.ai_studio_generations;
+begin
+  perform pg_advisory_xact_lock(hashtextextended(p_user::text, 7));          -- serialises one user's requests: quota can't be bypassed by parallel calls
+  select * into g from public.ai_studio_generations x where x.user_id = p_user and x.idempotency_key = p_key;
+  if found then return query select g.id, g.session_id, g.status, true, null::text; return; end if;
+
+  if not coalesce((public._studio_setting('enabled'))::text::boolean, false) then return query select null::uuid, null::uuid, null::text, false, 'studio_disabled'; return; end if;
+  if not exists (select 1 from public.ai_studio_categories c where c.slug = p_category and c.is_active) then return query select null::uuid, null::uuid, null::text, false, 'category_unavailable'; return; end if;
+  if p_type not in ('create','refine') then return query select null::uuid, null::uuid, null::text, false, 'bad_request'; return; end if;
+
+  v := coalesce((public._studio_setting('consent_version'))::text::integer, 1);
+  if not exists (select 1 from public.ai_studio_consents c where c.user_id = p_user and c.version >= v) then return query select null::uuid, null::uuid, null::text, false, 'consent_required'; return; end if;
+
+  if p_reference is not null and not exists (select 1 from public.customer_references r where r.id = p_reference and r.user_id = p_user) then
+    return query select null::uuid, null::uuid, null::text, false, 'reference_not_found'; return; end if;
+
+  if p_type = 'refine' then
+    select * into par from public.ai_studio_generations x where x.id = p_parent and x.user_id = p_user and x.status = 'completed' and x.output_path is not null;
+    if not found then return query select null::uuid, null::uuid, null::text, false, 'parent_not_found'; return; end if;
+    s := par.session_id;
+  elsif p_session is not null then
+    select id into s from public.ai_studio_sessions x where x.id = p_session and x.user_id = p_user and x.category = p_category;
+    if s is null then return query select null::uuid, null::uuid, null::text, false, 'session_not_found'; return; end if;
+  end if;
+
+  select * into l from public.ai_studio_limits where tier = public._studio_tier(p_user);
+  select count(*)::int into busy from public.ai_studio_generations x where x.user_id = p_user and x.status in ('pending','processing') and x.created_at > now() - interval '5 minutes';
+  if busy >= 1 then return query select null::uuid, null::uuid, null::text, false, 'busy'; return; end if;
+  select count(*)::int into mth from public.ai_studio_generations x where x.user_id = p_user and x.created_at >= date_trunc('month', now()) and x.status = 'completed';
+  if mth >= l.monthly_generations then return query select null::uuid, null::uuid, null::text, false, 'limit_monthly'; return; end if;
+  select count(*)::int into dly from public.ai_studio_generations x where x.user_id = p_user and x.created_at >= date_trunc('day', now()) and x.status = 'completed';
+  if dly >= l.daily_generations then return query select null::uuid, null::uuid, null::text, false, 'limit_daily'; return; end if;
+
+  if s is null then
+    insert into public.ai_studio_sessions (user_id, category, title) values (p_user, p_category, left(coalesce(nullif(p_title, ''), nullif(p_description, ''), 'My look'), 80)) returning id into s;
+  else
+    update public.ai_studio_sessions set updated_at = now() where id = s;
+  end if;
+  insert into public.ai_studio_generations (session_id, user_id, parent_generation_id, generation_type, category, provider, model, title, input_description, preferences, prompt, reference_id, idempotency_key)
+  values (s, p_user, case when p_type = 'refine' then p_parent end, p_type, p_category, p_provider, p_model, left(p_title, 80), left(p_description, 1000), coalesce(p_prefs, '{}'::jsonb), p_prompt, p_reference, p_key)
+  returning * into g;
+  return query select g.id, g.session_id, g.status, false, null::text;
+end $$;
+
+create or replace function public.studio_mark_processing(p_id uuid) returns void language sql security definer set search_path = public as $$
+  update public.ai_studio_generations set status = 'processing', started_at = now() where id = p_id and status = 'pending' $$;
+
+-- Usage is recorded ONLY when an image was really produced, so failed requests are never charged against the quota.
+create or replace function public.studio_complete_generation(p_id uuid, p_path text, p_duration_ms integer, p_units numeric, p_cost numeric) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare g public.ai_studio_generations;
+begin
+  update public.ai_studio_generations set status = 'completed', output_path = p_path, duration_ms = p_duration_ms, completed_at = now(), error_code = null, error_message = null
+   where id = p_id and status in ('pending','processing') returning * into g;
+  if not found then return false; end if;
+  insert into public.ai_studio_generation_usage (user_id, generation_id, provider, model, usage_units, estimated_cost_usd) values (g.user_id, g.id, g.provider, g.model, p_units, p_cost);
+  return true;
+end $$;
+
+create or replace function public.studio_fail_generation(p_id uuid, p_code text, p_message text) returns void language sql security definer set search_path = public as $$
+  update public.ai_studio_generations set status = 'failed', error_code = left(p_code, 60), error_message = left(p_message, 300), completed_at = now()
+   where id = p_id and status in ('pending','processing') $$;
+
+-- ───────── Inspiration boards: a generated design is a third kind of board item ─────────
+alter table public.inspiration_board_items add column if not exists generation_id uuid references public.ai_studio_generations(id) on delete cascade;
+do $$ declare c text; begin
+  for c in select conname from pg_constraint where conrelid = 'public.inspiration_board_items'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%post_id%reference_id%' loop
+    execute format('alter table public.inspiration_board_items drop constraint %I', c);
+  end loop;
+end $$;
+alter table public.inspiration_board_items add constraint inspiration_board_items_one_source
+  check ((post_id is not null)::int + (reference_id is not null)::int + (generation_id is not null)::int = 1);
+create unique index if not exists inspiration_board_items_gen_uq on public.inspiration_board_items (board_id, generation_id) where generation_id is not null;
+
+drop policy if exists inspiration_board_items_own on public.inspiration_board_items;
+create policy inspiration_board_items_own on public.inspiration_board_items for all
+  using (exists (select 1 from public.inspiration_boards b where b.id = board_id and b.user_id = auth.uid()))
+  with check (
+    exists (select 1 from public.inspiration_boards b where b.id = board_id and b.user_id = auth.uid())
+    and (post_id is null or exists (select 1 from public.inspiration_media m where m.id = post_id and m.status = 'published' and public.is_published_business(m.business_id)))
+    and (reference_id is null or exists (select 1 from public.customer_references r where r.id = reference_id and r.user_id = auth.uid()))
+    and (generation_id is null or exists (select 1 from public.ai_studio_generations g where g.id = generation_id and g.user_id = auth.uid() and g.status = 'completed')));
+
+drop function if exists public.get_board_items(uuid);
+create or replace function public.get_board_items(p_board uuid)
+returns table (item_id uuid, pos integer, post_id uuid, available boolean, image_url text, title text, business_name text, business_slug text,
+               reference_id uuid, reference_path text, reference_title text, generation_id uuid, generation_path text, generation_title text)
+language sql stable security invoker set search_path = public as $$
+  select i.id, i.position, i.post_id, (i.reference_id is not null or i.generation_id is not null or p.id is not null),
+         p.image_url, coalesce(p.title, p.caption), b.name, b.slug, i.reference_id, r.storage_path, r.title, i.generation_id, g.output_path, g.title
+    from public.inspiration_board_items i
+    left join public.inspiration_media p on p.id = i.post_id and p.status = 'published'
+    left join public.businesses b on b.id = p.business_id and b.is_published and b.status = 'active'
+    left join public.customer_references r on r.id = i.reference_id
+    left join public.ai_studio_generations g on g.id = i.generation_id
+   where i.board_id = p_board
+   order by i.position, i.created_at;
+$$;
+revoke execute on function public.get_board_items(uuid) from anon, public;
+grant execute on function public.get_board_items(uuid) to authenticated;
+
+-- ───────── Sharing a design with a business (explicit, attached to a live booking) ─────────
+alter table public.booking_references add column if not exists generation_id uuid references public.ai_studio_generations(id) on delete cascade;
+alter table public.booking_references add column if not exists generation_path text;     -- copied at share time so the business never needs to read the generations table
+alter table public.booking_references add column if not exists generation_title text;
+alter table public.booking_references drop constraint if exists booking_references_one_source;
+alter table public.booking_references add constraint booking_references_one_source
+  check ((post_id is not null)::int + (reference_id is not null)::int + (generation_id is not null)::int = 1);
+create unique index if not exists booking_references_gen_uq on public.booking_references (appointment_id, generation_id) where generation_id is not null;
+
+-- Only people who can already read that booking can read the image, and only while the reference exists.
+create policy ai_studio_files_booking_read on storage.objects for select to authenticated
+  using (bucket_id = 'ai-studio' and exists (select 1 from public.booking_references br where br.generation_path = storage.objects.name));
+
+create or replace function public.attach_booking_design(p_appointment uuid, p_generation uuid) returns integer
+language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); a public.appointments; g public.ai_studio_generations;
+begin
+  if uid is null then raise exception 'not authenticated'; end if;
+  select * into a from public.appointments where id = p_appointment;
+  if not found or a.customer_user_id <> uid then raise exception 'forbidden'; end if;
+  if a.status not in ('pending_payment', 'confirmed') then raise exception 'booking_not_active'; end if;
+  select * into g from public.ai_studio_generations x where x.id = p_generation and x.user_id = uid and x.status = 'completed' and x.output_path is not null;
+  if not found then raise exception 'Design not found.'; end if;
+  insert into public.booking_references (appointment_id, user_id, generation_id, generation_path, generation_title)
+  values (a.id, uid, g.id, g.output_path, coalesce(g.title, 'AI-generated design')) on conflict do nothing;
+  return (select count(*)::int from public.booking_references where appointment_id = a.id);
+end $$;
+
+drop function if exists public.get_booking_references(uuid);
+create or replace function public.get_booking_references(p_appointment uuid)
+returns table (id uuid, post_id uuid, reference_id uuid, image_url text, title text, business_name text, business_slug text,
+               post_available boolean, reference_path text, reference_title text, created_at timestamptz,
+               generation_id uuid, generation_path text, generation_title text)
+language plpgsql stable security definer set search_path = public as $$
+declare uid uuid := auth.uid(); a public.appointments; v_team boolean;
+begin
+  if uid is null then return; end if;
+  select * into a from public.appointments x where x.id = p_appointment;
+  if not found then return; end if;
+  v_team := coalesce(public.has_perm(a.business_id, 'view_all_appointments'), false) or coalesce(a.staff_id is not null and a.staff_id = public._my_staff_id(a.business_id), false);
+  if a.customer_user_id <> uid and not v_team then return; end if;
+  return query
+    select br.id, br.post_id, br.reference_id,
+           case when ok.visible then m.image_url end, case when ok.visible then coalesce(m.title, m.caption) end,
+           case when ok.visible then b.name end, case when ok.visible then b.slug::text end,
+           (br.post_id is null) or ok.visible,
+           r.storage_path, r.title, br.created_at, br.generation_id, br.generation_path, br.generation_title
+      from public.booking_references br
+      left join public.inspiration_media m on m.id = br.post_id
+      left join public.businesses b on b.id = m.business_id
+      left join public.customer_references r on r.id = br.reference_id
+      cross join lateral (select (m.status = 'published' and b.is_published and b.status = 'active') or (v_team and m.business_id = a.business_id) as visible) ok
+     where br.appointment_id = a.id
+     order by br.created_at;
+end $$;
+
+-- ───────── grants ─────────
+revoke all on function public._studio_setting(text), public._studio_tier(uuid) from public, anon, authenticated;
+revoke all on function public.studio_usage(), public.studio_accept_consent(), public.studio_delete_generation(uuid), public.studio_delete_session(uuid),
+  public.attach_booking_design(uuid, uuid), public.get_booking_references(uuid) from public, anon;
+grant execute on function public.studio_usage(), public.studio_accept_consent(), public.studio_delete_generation(uuid), public.studio_delete_session(uuid),
+  public.attach_booking_design(uuid, uuid), public.get_booking_references(uuid) to authenticated;
+revoke all on function public.studio_begin_generation(uuid, uuid, text, text, uuid, text, text, jsonb, text, uuid, text, text, text),
+  public.studio_mark_processing(uuid), public.studio_complete_generation(uuid, text, integer, numeric, numeric), public.studio_fail_generation(uuid, text, text)
+  from public, anon, authenticated;
+grant execute on function public.studio_begin_generation(uuid, uuid, text, text, uuid, text, text, jsonb, text, uuid, text, text, text),
+  public.studio_mark_processing(uuid), public.studio_complete_generation(uuid, text, integer, numeric, numeric), public.studio_fail_generation(uuid, text, text) to service_role;
+
+
+-- ============================================================
+-- 20261128000011_ai_studio_inputs.sql
+-- ============================================================
+
+-- AI Studio: server-only helper that returns the private storage paths a generation needs (the customer's reference photo and the parent design for a refinement).
+-- Never callable by customers or anonymous users.
+create or replace function public.studio_load_inputs(p_id uuid)
+returns table (user_id uuid, reference_path text, parent_path text)
+language sql stable security definer set search_path = public as $$
+  select g.user_id, r.storage_path, p.output_path
+    from public.ai_studio_generations g
+    left join public.customer_references r on r.id = g.reference_id and r.user_id = g.user_id
+    left join public.ai_studio_generations p on p.id = g.parent_generation_id and p.user_id = g.user_id and p.status = 'completed'
+   where g.id = p_id
+$$;
+revoke all on function public.studio_load_inputs(uuid) from public, anon, authenticated;
+grant execute on function public.studio_load_inputs(uuid) to service_role;
+
+
+-- ============================================================
+-- 20261128000012_appointment_preferences.sql
+-- ============================================================
+
+-- Pre-Appointment Preferences. Additive only. Reference images reuse booking_references (private, shared with the business only while attached).
+-- All writes go through the RPCs below; nobody writes these tables directly.
+
+insert into public.business_categories (slug, name, sort_order) values
+  ('tattoos','Tattoos',7), ('massage','Massage',8), ('pet-grooming','Pet grooming',9), ('auto-detailing','Auto detailing',10)
+on conflict (slug) do nothing;
+
+-- ───────────────────────── tables ─────────────────────────
+create table if not exists public.appointment_preferences (
+  appointment_id uuid primary key references public.appointments(id) on delete cascade,
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  customer_user_id uuid not null,
+  service_id uuid,
+  category text not null default 'other',
+  styles text[] not null default '{}' check (coalesce(array_length(styles, 1), 0) <= 6),
+  options jsonb not null default '{}'::jsonb check (jsonb_typeof(options) = 'object' and length(options::text) <= 4000),
+  expectation text check (expectation is null or expectation in ('close_to_reference', 'open_to_recommendations', 'decide_on_arrival')),
+  notes text check (notes is null or length(notes) <= 1000),
+  reviewed_at timestamptz,
+  reviewed_by uuid,
+  last_notified_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists appointment_preferences_business_idx on public.appointment_preferences (business_id, created_at desc);
+
+-- What a business offers customers to pick from. No row = category defaults. Enabled/choices only narrow what customers see.
+create table if not exists public.business_preference_options (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  category text not null,
+  field_key text not null check (length(field_key) between 1 and 40),
+  enabled boolean not null default true,
+  choices text[] not null default '{}' check (coalesce(array_length(choices, 1), 0) <= 24),
+  updated_at timestamptz not null default now(),
+  unique (business_id, category, field_key)
+);
+
+alter table public.appointment_preferences enable row level security;
+alter table public.business_preference_options enable row level security;
+
+create or replace function public._can_see_appointment(a public.appointments) returns boolean language sql stable security definer set search_path = public as $$
+  select auth.uid() is not null and (
+    a.customer_user_id = auth.uid()
+    or coalesce(public.has_perm(a.business_id, 'view_all_appointments'), false)
+    or coalesce(a.staff_id is not null and a.staff_id = public._my_staff_id(a.business_id), false));
+$$;
+
+drop policy if exists appointment_preferences_read on public.appointment_preferences;
+create policy appointment_preferences_read on public.appointment_preferences for select using (
+  customer_user_id = auth.uid()
+  or public.has_perm(business_id, 'view_all_appointments')
+  or exists (select 1 from public.appointments a where a.id = appointment_id and a.staff_id is not null and a.staff_id = public._my_staff_id(a.business_id)));
+
+drop policy if exists preference_options_read on public.business_preference_options;
+create policy preference_options_read on public.business_preference_options for select to authenticated using (true);
+
+revoke insert, update, delete on public.appointment_preferences, public.business_preference_options from anon, authenticated;
+
+-- ───────────────────────── RPCs ─────────────────────────
+create or replace function public.save_appointment_preferences(p_appointment uuid, p_styles text[], p_options jsonb, p_expectation text, p_notes text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); a public.appointments; v_cat text; k text; v jsonb; x text; cfg public.business_preference_options;
+        existing public.appointment_preferences; v_imgs int; v_new boolean; v_notify boolean; v_title text;
+begin
+  if uid is null then raise exception 'not authenticated'; end if;
+  select * into a from public.appointments where id = p_appointment;
+  if not found or a.customer_user_id is distinct from uid then raise exception 'forbidden'; end if;
+  if a.status not in ('pending_payment', 'confirmed') or a.starts_at <= now() then raise exception 'Preferences can only be changed before the appointment starts.'; end if;
+  p_options := coalesce(p_options, '{}'::jsonb);
+  if jsonb_typeof(p_options) <> 'object' or length(p_options::text) > 4000 then raise exception 'Invalid preferences.'; end if;
+  if coalesce(array_length(p_styles, 1), 0) > 6 then raise exception 'Choose up to 6 styles.'; end if;
+  p_notes := nullif(btrim(coalesce(p_notes, '')), '');
+  if p_notes is not null and length(p_notes) > 1000 then raise exception 'Notes can be up to 1000 characters.'; end if;
+  if p_expectation is not null and p_expectation not in ('close_to_reference', 'open_to_recommendations', 'decide_on_arrival') then raise exception 'Invalid expectation.'; end if;
+
+  select coalesce(c.slug, 'other') into v_cat from public.services s left join public.business_categories c on c.id = s.category_id where s.id = a.service_id;
+  v_cat := coalesce(v_cat, 'other');
+
+  -- Respect what this business offers: disabled fields are refused, and where the business lists choices only those are accepted.
+  for k, v in select * from jsonb_each(p_options) loop
+    select * into cfg from public.business_preference_options where business_id = a.business_id and category = v_cat and field_key = k;
+    if found and not cfg.enabled then raise exception 'This business doesn''t use the option "%".', k; end if;
+    if found and coalesce(array_length(cfg.choices, 1), 0) > 0 then
+      for x in select jsonb_array_elements_text(case when jsonb_typeof(v) = 'array' then v else jsonb_build_array(v #>> '{}') end) loop
+        if x is not null and not (x = any(cfg.choices)) then raise exception 'That choice isn''t offered for "%".', k; end if;
+      end loop;
+    end if;
+  end loop;
+
+  select * into existing from public.appointment_preferences where appointment_id = a.id;
+  v_new := not found;
+  select count(*) into v_imgs from public.booking_references where appointment_id = a.id;
+
+  insert into public.appointment_preferences (appointment_id, business_id, customer_user_id, service_id, category, styles, options, expectation, notes)
+  values (a.id, a.business_id, uid, a.service_id, v_cat, coalesce(p_styles, '{}'), p_options, p_expectation, p_notes)
+  on conflict (appointment_id) do update set styles = excluded.styles, options = excluded.options, expectation = excluded.expectation, notes = excluded.notes,
+    category = excluded.category, service_id = excluded.service_id, reviewed_at = null, reviewed_by = null, updated_at = now();
+
+  -- Tell the team once on creation, and at most every 30 minutes for edits (no spam).
+  v_notify := v_new or existing.last_notified_at is null or existing.last_notified_at < now() - interval '30 minutes';
+  if v_notify then
+    v_title := case when v_new then 'New appointment preferences' else 'Appointment preferences updated' end;
+    perform public._notify_team(a.business_id, a.staff_id, 'preferences', v_title,
+      case when v_imgs > 0 then format('A customer shared their preferences and %s reference image%s.', v_imgs, case when v_imgs = 1 then '' else 's' end) else 'A customer shared their preferences before their appointment.' end,
+      a.id, uid);
+    update public.appointment_preferences set last_notified_at = now() where appointment_id = a.id;
+  end if;
+  return jsonb_build_object('ok', true, 'created', v_new);
+end $$;
+
+create or replace function public.get_appointment_preferences(p_appointment uuid)
+returns table (appointment_id uuid, category text, styles text[], options jsonb, expectation text, notes text, reviewed_at timestamptz, reviewed_by_name text, updated_at timestamptz, image_count int)
+language plpgsql stable security definer set search_path = public as $$
+declare a public.appointments;
+begin
+  select * into a from public.appointments x where x.id = p_appointment;
+  if not found or not public._can_see_appointment(a) then return; end if;
+  return query select p.appointment_id, p.category, p.styles, p.options, p.expectation, p.notes, p.reviewed_at,
+      (select pr.full_name from public.profiles pr where pr.id = p.reviewed_by), p.updated_at,
+      (select count(*)::int from public.booking_references br where br.appointment_id = p.appointment_id)
+    from public.appointment_preferences p where p.appointment_id = a.id;
+end $$;
+
+create or replace function public.mark_preferences_reviewed(p_appointment uuid, p_reviewed boolean default true) returns void
+language plpgsql security definer set search_path = public as $$
+declare a public.appointments;
+begin
+  select * into a from public.appointments where id = p_appointment;
+  if not found then raise exception 'forbidden'; end if;
+  -- the customer can see their own booking but is never allowed to mark it reviewed
+  if not (coalesce(public.has_perm(a.business_id, 'manage_appointments'), false)
+          or (coalesce(public.has_perm(a.business_id, 'mark_appointments'), false) and public._can_see_appointment(a))
+          or coalesce(a.staff_id is not null and a.staff_id = public._my_staff_id(a.business_id), false)) then raise exception 'forbidden'; end if;
+  update public.appointment_preferences set reviewed_at = case when p_reviewed then now() end, reviewed_by = case when p_reviewed then auth.uid() end
+   where appointment_id = a.id;
+end $$;
+
+create or replace function public.set_preference_option(p_business uuid, p_category text, p_field text, p_enabled boolean, p_choices text[]) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not coalesce(public.has_perm(p_business, 'manage_services'), false) then raise exception 'forbidden'; end if;
+  insert into public.business_preference_options (business_id, category, field_key, enabled, choices)
+  values (p_business, p_category, p_field, coalesce(p_enabled, true), coalesce(p_choices, '{}'))
+  on conflict (business_id, category, field_key) do update set enabled = excluded.enabled, choices = excluded.choices, updated_at = now();
+end $$;
+
+revoke all on function public.save_appointment_preferences(uuid, text[], jsonb, text, text), public.get_appointment_preferences(uuid),
+  public.mark_preferences_reviewed(uuid, boolean), public.set_preference_option(uuid, text, text, boolean, text[]), public._can_see_appointment(public.appointments) from public, anon;
+grant execute on function public.save_appointment_preferences(uuid, text[], jsonb, text, text), public.get_appointment_preferences(uuid),
+  public.mark_preferences_reviewed(uuid, boolean), public.set_preference_option(uuid, text, text, boolean, text[]) to authenticated;
+
+
+-- ============================================================
+-- 20261129000001_match_professionals.sql
+-- ============================================================
+
+-- Portfolio-based professional matching (Phase 1 of personalization). No new tables.
+-- Ranks PUBLISHED businesses for a look using only real data:
+--   a post (category, style, tags, and visual similarity when the post has an embedding) or a plain category + keywords (for AI Studio designs).
+-- Services without a category count when the business is itself listed in the matching category (older services were never categorised).
+-- A business qualifies only if it is published/active, takes instant bookings right now, and has an ACTIVE service in the matching business category.
+-- Reasons are honest labels; 'similar_look' appears only when the stored embeddings actually ranked that business.
+-- SECURITY DEFINER only to read embeddings through similar_inspiration; visibility is enforced inside.
+
+create or replace function public._business_category_for(p_top text) returns text language sql immutable as $$
+  select case
+    when p_top is null then null
+    when p_top in ('nails','lashes','hair','tattoos') then p_top
+    when p_top in ('brows','beauty-and-skin') then 'esthetics'
+    else p_top end;
+$$;
+
+create or replace function public.match_professionals(
+  p_post uuid default null, p_category text default null, p_terms text[] default '{}',
+  p_lat double precision default null, p_lng double precision default null, p_radius_km double precision default null,
+  p_limit integer default 8, p_offset integer default 0)
+returns table (business_id uuid, slug text, name text, city text, is_verified boolean, cover_image_url text,
+               avg_rating numeric, review_count bigint, distance_km double precision, reasons text[], score integer,
+               portfolio jsonb, services jsonb, price_from_minor integer)
+language plpgsql stable security definer set search_path = public as $$
+#variable_conflict use_column
+declare
+  v_top text; v_tags text[] := '{}'; v_style text; v_src_biz uuid; v_biz_cat text; v_cat_id uuid;
+  v_terms text[] := coalesce((select array_agg(lower(btrim(t))) from unnest(coalesce(p_terms, '{}')) t where btrim(t) <> ''), '{}');
+  v_lim int := least(greatest(coalesce(p_limit, 8), 1), 24); v_off int := greatest(coalesce(p_offset, 0), 0);
+begin
+  if p_post is not null then
+    select coalesce(ppc.slug, pc.slug), coalesce(m.tags, '{}'), lower(s.name), m.business_id
+      into v_top, v_tags, v_style, v_src_biz
+      from public.inspiration_media m
+      join public.businesses b on b.id = m.business_id and b.is_published and b.status = 'active'
+      left join public.inspiration_categories pc on pc.id = m.platform_category_id
+      left join public.inspiration_categories ppc on ppc.id = pc.parent_id
+      left join public.inspiration_styles s on s.id = m.style_id
+     where m.id = p_post and m.status = 'published';
+    if not found then return; end if;
+  else
+    v_top := lower(nullif(btrim(p_category), ''));
+  end if;
+  v_biz_cat := public._business_category_for(v_top);
+  select id into v_cat_id from public.business_categories where slug = v_biz_cat;
+  -- A look in a category we cannot map to a business category cannot be matched to "real services": return nothing rather than guess.
+  if v_biz_cat is null or v_cat_id is null then return; end if;
+  v_tags := (select coalesce(array_agg(lower(t)), '{}') from unnest(v_tags) t) || v_terms;
+
+  return query
+  with visual as (
+    select r.business_id as bid, max(r.similarity) as sim
+      from public.similar_inspiration(p_post, 60) r where p_post is not null group by r.business_id
+  ), cands as (
+    select b.id, b.slug::text as slug, b.name, b.city_municipality, b.is_verified, b.cover_image_url, pin.lat as plat, pin.lng as plng
+      from public.businesses b
+      left join lateral public._public_pin(b.latitude, b.longitude, b.location_visibility, b.id) pin on true
+      left join public.booking_settings bs on bs.business_id = b.id
+     where b.is_published and b.status = 'active'
+       and coalesce(not bs.bookings_paused, true) and coalesce(bs.instant_booking_enabled, true)
+       and exists (select 1 from public.services sv where sv.business_id = b.id and sv.is_active and (sv.category_id = v_cat_id or (sv.category_id is null and exists (select 1 from public.business_category_links l where l.business_id = sv.business_id and l.category_id = v_cat_id))))
+  ), posts as (
+    -- this business's published work in the same top-level category, flagged when it shares a tag, the style, or a keyword
+    select m.business_id as bid, m.id as pid, m.image_url, coalesce(m.title, m.caption, s.name) as title, m.published_at,
+           (v_style is not null and lower(s.name) = v_style
+              or exists (select 1 from unnest(m.tags) t where lower(t) = any (v_tags))
+              or exists (select 1 from unnest(v_terms) k where lower(coalesce(m.title, '') || ' ' || coalesce(s.name, '')) like '%' || k || '%')) as styled
+      from public.inspiration_media m
+      join cands c on c.id = m.business_id
+      left join public.inspiration_categories pc on pc.id = m.platform_category_id
+      left join public.inspiration_categories ppc on ppc.id = pc.parent_id
+      left join public.inspiration_styles s on s.id = m.style_id
+     where m.status = 'published' and coalesce(ppc.slug, pc.slug) = v_top and m.id is distinct from p_post
+  ), per as (
+    select c.*,
+           (select count(*) from posts p where p.bid = c.id) as n_posts,
+           (select count(*) from posts p where p.bid = c.id and p.styled) as n_styled,
+           (select sim from visual v where v.bid = c.id) as sim,
+           coalesce((select round(avg(r.rating)::numeric, 1) from public.reviews r where r.business_id = c.id), 0) as rating,
+           (select count(*) from public.reviews r where r.business_id = c.id) as n_reviews,
+           case when p_lat is not null and c.plat is not null then
+             2 * 6371 * asin(sqrt(least(1, power(sin(radians(c.plat - p_lat) / 2), 2) + cos(radians(p_lat)) * cos(radians(c.plat)) * power(sin(radians(c.plng - p_lng) / 2), 2)))) end as dist
+      from cands c
+  ), scored as (
+    select per.*,
+           (case when sim is not null then 40 + round(sim * 20)::int else 0 end) + least(n_styled, 3) * 8 + least(n_posts, 5) * 2
+           + case when n_reviews > 0 then round(rating)::int * 2 else 0 end
+           + case when dist is not null then greatest(0, 10 - round(dist)::int) else 0 end as pts
+      from per
+     where p_radius_km is null or p_lat is null or (dist is not null and dist <= p_radius_km)
+  )
+  select s.id, s.slug, s.name, s.city_municipality, s.is_verified, s.cover_image_url,
+         s.rating, s.n_reviews, case when s.dist is null then null else ceil(s.dist) end,
+         array_remove(array[
+           case when s.sim is not null then 'similar_look' end,
+           case when s.n_styled > 0 then 'similar_style' end,
+           'matching_category',
+           case when s.n_posts > 0 then 'relevant_portfolio' end,
+           'offers_service'], null),
+         s.pts::int,
+         coalesce((select jsonb_agg(jsonb_build_object('id', q.pid, 'image_url', q.image_url, 'title', q.title))
+                     from (select * from posts p where p.bid = s.id order by p.styled desc, p.published_at desc nulls last limit 3) q), '[]'::jsonb),
+         coalesce((select jsonb_agg(jsonb_build_object('id', q.id, 'name', q.name, 'price_minor', q.price_minor, 'duration_minutes', q.duration_minutes))
+                     from (select sv.id, sv.name, sv.price_minor, sv.duration_minutes from public.services sv
+                            where sv.business_id = s.id and sv.is_active and (sv.category_id = v_cat_id or (sv.category_id is null and exists (select 1 from public.business_category_links l where l.business_id = sv.business_id and l.category_id = v_cat_id))) order by sv.price_minor limit 3) q), '[]'::jsonb),
+         (select min(sv.price_minor) from public.services sv where sv.business_id = s.id and sv.is_active and (sv.category_id = v_cat_id or (sv.category_id is null and exists (select 1 from public.business_category_links l where l.business_id = sv.business_id and l.category_id = v_cat_id))))::int
+    from scored s
+   order by s.pts desc, s.rating desc, s.name
+   limit v_lim offset v_off;
+end $$;
+
+revoke all on function public.match_professionals(uuid,text,text[],double precision,double precision,double precision,integer,integer) from public;
+grant execute on function public.match_professionals(uuid,text,text[],double precision,double precision,double precision,integer,integer) to anon, authenticated;
+
+
+-- ============================================================
+-- 20261129000002_my_style.sql
+-- ============================================================
+
+-- My Style (Phase 3): one private row per customer. Nothing else in the app writes to it and no business, staff or admin role can read it.
+-- Saved inspiration, AI designs, favourites and appointment history stay in their own tables; My Style only holds what the customer typed in.
+create table if not exists public.customer_style_profiles (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  categories text[] not null default '{}' check (cardinality(categories) <= 9),
+  colors text[] not null default '{}' check (cardinality(colors) <= 12),
+  styles text[] not null default '{}' check (cardinality(styles) <= 20),
+  attributes jsonb not null default '{}'::jsonb check (jsonb_typeof(attributes) = 'object' and length(attributes::text) <= 4000),
+  use_for_personalization boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create trigger customer_style_profiles_updated before update on public.customer_style_profiles for each row execute function public.set_updated_at();
+
+alter table public.customer_style_profiles enable row level security;
+drop policy if exists style_profile_owner_read on public.customer_style_profiles;
+create policy style_profile_owner_read on public.customer_style_profiles for select to authenticated using (user_id = auth.uid());
+-- Writes only through the functions below (they validate). No direct insert/update/delete from clients.
+revoke all on public.customer_style_profiles from anon, authenticated;
+grant select on public.customer_style_profiles to authenticated;
+
+create or replace function public._style_list_ok(p_list text[], p_max int, p_len int) returns boolean language sql immutable as $$
+  select p_list is not null and cardinality(p_list) <= p_max
+     and not exists (select 1 from unnest(p_list) v where v is null or length(btrim(v)) = 0 or length(v) > p_len);
+$$;
+
+create or replace function public.get_my_style() returns setof public.customer_style_profiles
+language sql stable security invoker set search_path = public as $$
+  select * from public.customer_style_profiles where user_id = auth.uid();
+$$;
+
+create or replace function public.save_my_style(p_categories text[], p_colors text[], p_styles text[], p_attributes jsonb, p_use boolean default true)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  known text[] := array['nails','hair','lashes','tattoos','barbers','esthetics','massage','pet-grooming','auto-detailing'];
+  k text; v jsonb; e jsonb;
+begin
+  if uid is null then raise exception 'Sign in to save your style.'; end if;
+  p_categories := coalesce(p_categories, '{}'); p_colors := coalesce(p_colors, '{}'); p_styles := coalesce(p_styles, '{}'); p_attributes := coalesce(p_attributes, '{}'::jsonb);
+  if not public._style_list_ok(p_categories, 9, 30) or exists (select 1 from unnest(p_categories) c where not (c = any (known))) then raise exception 'Choose valid categories.'; end if;
+  if not public._style_list_ok(p_colors, 12, 40) then raise exception 'Too many colors, or one is too long.'; end if;
+  if not public._style_list_ok(p_styles, 20, 40) then raise exception 'Too many styles, or one is too long.'; end if;
+  if jsonb_typeof(p_attributes) <> 'object' or length(p_attributes::text) > 4000 then raise exception 'Those details are too long.'; end if;
+  for k, v in select * from jsonb_each(p_attributes) loop
+    if not (k = any (p_categories)) or jsonb_typeof(v) <> 'object' then raise exception 'Details must belong to a chosen category.'; end if;
+    for e in select value from jsonb_each(v) loop
+      if jsonb_typeof(e) = 'string' then if length(e #>> '{}') > 40 then raise exception 'A detail is too long.'; end if;
+      elsif jsonb_typeof(e) = 'array' then
+        if jsonb_array_length(e) > 12 or exists (select 1 from jsonb_array_elements(e) x where jsonb_typeof(x) <> 'string' or length(x #>> '{}') > 40) then raise exception 'A detail is too long.'; end if;
+      else raise exception 'Invalid detail.'; end if;
+    end loop;
+  end loop;
+  insert into public.customer_style_profiles (user_id, categories, colors, styles, attributes, use_for_personalization)
+    values (uid, p_categories, p_colors, p_styles, p_attributes, coalesce(p_use, true))
+  on conflict (user_id) do update set categories = excluded.categories, colors = excluded.colors, styles = excluded.styles,
+    attributes = excluded.attributes, use_for_personalization = excluded.use_for_personalization;
+end $$;
+
+-- Deletes everything the customer saved in My Style. Their boards, designs, favourites and bookings are untouched.
+create or replace function public.clear_my_style() returns void language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Sign in first.'; end if;
+  delete from public.customer_style_profiles where user_id = auth.uid();
+end $$;
+
+revoke all on function public._style_list_ok(text[],int,int), public.get_my_style(), public.save_my_style(text[],text[],text[],jsonb,boolean), public.clear_my_style() from public, anon;
+grant execute on function public.get_my_style(), public.save_my_style(text[],text[],text[],jsonb,boolean), public.clear_my_style() to authenticated;
+
+
+-- ============================================================
+-- 20261129000003_barbers_inspiration_category.sql
+-- ============================================================
+
+-- Barbers as a platform inspiration category, so the Explore tab can offer it and businesses can publish work under it.
+-- Idempotent seed data only: no schema change, no policy change. (Esthetics already exists as "Beauty and Skin"; the app labels it Esthetics.)
+insert into public.inspiration_categories (business_id, name, slug, sort_order)
+values (null, 'Barbers', 'barbers', 7)
+on conflict (slug) where business_id is null do nothing;
+
+
+-- ============================================================
+-- 20261129000004_verified_reviews.sql
+-- ============================================================
+
+-- Verified reviews (Phase 4). A review can only be written by the customer of a COMPLETED appointment, once per appointment.
+-- Before this, the reviews_insert policy let any signed-in user review any published business, so ratings could be unverified.
+-- Direct inserts are removed; submit_review is the only way in. Editing or deleting your own review is unchanged.
+drop policy if exists reviews_insert on public.reviews;
+revoke insert on public.reviews from anon, authenticated;
+
+create or replace function public.submit_review(p_appointment uuid, p_rating integer, p_body text default null) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); a public.appointments; v_id uuid; v_body text := nullif(btrim(coalesce(p_body, '')), '');
+begin
+  if uid is null then raise exception 'Sign in to leave a review.'; end if;
+  if p_rating is null or p_rating < 1 or p_rating > 5 then raise exception 'Choose a rating from 1 to 5.'; end if;
+  if v_body is not null and length(v_body) > 1000 then raise exception 'Keep your review under 1000 characters.'; end if;
+  select * into a from public.appointments where id = p_appointment;
+  if not found or a.customer_user_id <> uid then raise exception 'You can only review your own appointments.'; end if;
+  if a.status <> 'completed' then raise exception 'You can review an appointment once it is completed.'; end if;
+  if public.is_business_member(a.business_id) then raise exception 'You can''t review your own business.'; end if;
+  if exists (select 1 from public.reviews r where r.appointment_id = a.id) then raise exception 'You have already reviewed this appointment.'; end if;
+  insert into public.reviews (business_id, user_id, appointment_id, rating, body) values (a.business_id, uid, a.id, p_rating, v_body) returning id into v_id;
+  return v_id;
+end $$;
+revoke all on function public.submit_review(uuid,integer,text) from public, anon;
+grant execute on function public.submit_review(uuid,integer,text) to authenticated;
