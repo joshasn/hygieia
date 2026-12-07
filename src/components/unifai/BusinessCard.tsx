@@ -14,7 +14,7 @@ export function BusinessCard({ b }: { b: Listing }) {
         {b.cover ? <img src={b.cover} alt="" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-olive/60">{cat && <CategoryIcon icon={cat.icon} size={30} />}</div>}
       </div>
       <div className="p-4">
-        <p className="text-xs text-muted">{cat?.name}</p>
+        <p className="text-xs text-muted">{cat?.name}{b.vertical === "beauty" ? " · HYGIEIA" : ""}</p>
         <h3 className="mt-0.5 font-serif text-lg text-charcoal group-hover:text-olive-dark">{b.name}</h3>
         <p className="mt-1 line-clamp-2 text-sm text-charcoal/80">{b.tagline ?? b.description}</p>
         <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
