@@ -18,7 +18,7 @@ export async function listings(vertical?: CategoryId): Promise<{ items: Listing[
   return { items: ((data ?? []) as Row[]).map(toListing), error: !!error };
 }
 
-export type Money = { name: string; description: string | null; price: number | null; meta: string[]; unavailable?: boolean; image?: string | null };
+export type Money = { id: string; kind: "menu" | "product" | "service"; name: string; description: string | null; price: number | null; meta: string[]; unavailable?: boolean; image?: string | null };
 export type Hours = { weekday: number; opens: string | null; closes: string | null; closed: boolean }[];
 
 export async function businessDetail(slug: string) {
@@ -37,15 +37,15 @@ export async function businessDetail(slug: string) {
 async function offerings(b: Listing): Promise<Money[]> {
   const sb = await createClient();
   if (b.vertical === "food") {
-    const { data } = await sb.from("menu_items").select("name, description, price_minor, prep_minutes, is_available, image_url").eq("business_id", b.id).order("sort_order");
-    return (data ?? []).map((m) => ({ name: m.name, description: m.description, price: m.price_minor / 100, meta: m.prep_minutes ? [`${m.prep_minutes} min prep`] : [], unavailable: !m.is_available, image: m.image_url }));
+    const { data } = await sb.from("menu_items").select("id, name, description, price_minor, prep_minutes, is_available, image_url").eq("business_id", b.id).order("sort_order");
+    return (data ?? []).map((m) => ({ id: m.id, kind: "menu" as const, name: m.name, description: m.description, price: m.price_minor / 100, meta: m.prep_minutes ? [`${m.prep_minutes} min prep`] : [], unavailable: !m.is_available, image: m.image_url }));
   }
   if (b.vertical === "shopping") {
-    const { data } = await sb.from("products").select("name, description, price_minor, quantity, pickup_available, is_active, image_url").eq("business_id", b.id).eq("is_active", true).order("name");
-    return (data ?? []).map((p) => ({ name: p.name, description: p.description, price: p.price_minor / 100, meta: [p.quantity > 0 ? `${p.quantity} in stock` : "Out of stock", p.pickup_available ? "Pickup" : ""].filter(Boolean), unavailable: p.quantity === 0, image: p.image_url }));
+    const { data } = await sb.from("products").select("id, name, description, price_minor, quantity, pickup_available, is_active, image_url").eq("business_id", b.id).eq("is_active", true).order("name");
+    return (data ?? []).map((p) => ({ id: p.id, kind: "product" as const, name: p.name, description: p.description, price: p.price_minor / 100, meta: [p.quantity > 0 ? `${p.quantity} in stock` : "Out of stock", p.pickup_available ? "Pickup" : ""].filter(Boolean), unavailable: p.quantity === 0, image: p.image_url }));
   }
-  const { data } = await sb.from("services").select("name, description, price_minor, duration_minutes, pricing_mode").eq("business_id", b.id).eq("is_active", true).order("name");
-  return (data ?? []).map((s) => ({ name: s.name, description: s.description, price: s.pricing_mode === "quote" ? null : s.price_minor / 100, meta: [`${s.duration_minutes} min`] }));
+  const { data } = await sb.from("services").select("id, name, description, price_minor, duration_minutes, pricing_mode").eq("business_id", b.id).eq("is_active", true).order("name");
+  return (data ?? []).map((s) => ({ id: s.id, kind: "service" as const, name: s.name, description: s.description, price: s.pricing_mode === "quote" ? null : s.price_minor / 100, meta: [`${s.duration_minutes} min`] }));
 }
 
 export const peso = (n: number) => `₱${n.toLocaleString("en-PH", { maximumFractionDigits: 2 })}`;

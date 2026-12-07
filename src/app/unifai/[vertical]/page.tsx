@@ -11,7 +11,7 @@ type Props = { params: Promise<{ vertical: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const c = getCategory((await params).vertical as CategoryId);
-  return { title: c ? `${c.name} · UNIFAI` : "UNIFAI" };
+  return { title: c ? c.name : "Category" };
 }
 
 export default async function VerticalPage({ params }: Props) {

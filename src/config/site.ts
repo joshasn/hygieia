@@ -16,7 +16,7 @@ export const SITE = {
 } as const;
 
 export const MAIN_NAV = [
-  { href: "/", label: "Home" },
+  { href: "/hygieia", label: "Home" },
   { href: "/discover", label: "Discover HYGIEIA" },
   { href: "/inspiration", label: "Inspiration" },
   { href: "/for-businesses", label: "For Businesses" },

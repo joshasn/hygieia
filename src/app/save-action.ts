@@ -11,5 +11,5 @@ export async function savePostAction(formData: FormData) {
   if (!UUID.test(id)) return;
   const { error } = await (await createClient()).rpc("save_post_to_board", { p_post: id });
   if (error?.message.startsWith("Sign in")) redirect("/login?next=%2F");
-  revalidatePath("/");
+  revalidatePath("/hygieia");
 }
