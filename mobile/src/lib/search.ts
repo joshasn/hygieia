@@ -23,7 +23,7 @@ export function fetchSuggestions(q: string): Promise<Suggestion[]> {
   const p = (async () => {
     const [svc, biz, pro] = await Promise.all([
       supabase.from("services").select("name").eq("is_active", true).ilike("name", `%${t}%`).limit(20),
-      supabase.from("businesses").select("name").eq("is_published", true).ilike("name", `%${t}%`).limit(6),
+      supabase.from("businesses").select("name").eq("is_published", true).eq("vertical", "beauty").ilike("name", `%${t}%`).limit(6),
       supabase.from("staff_members").select("display_name, business:businesses!inner(name, is_published)").eq("is_active", true).is("removed_at", null).ilike("display_name", `%${t}%`).limit(6),
     ]);
     const pool: Suggestion[] = [

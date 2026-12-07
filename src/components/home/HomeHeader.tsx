@@ -19,7 +19,7 @@ export function HomeHeader() {
   return (
     <header className="sticky top-0 z-40 bg-ivory/90 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5">
-        <Link href="/" aria-label="HYGIEIA home"><Wordmark className="!text-xl !text-forest" /></Link>
+        <Link href="/hygieia" aria-label="HYGIEIA home"><Wordmark className="!text-xl !text-forest" /></Link>
         <nav aria-label="Main" className="hidden gap-8 text-sm sm:flex">
           {NAV.map((n) => <Link key={n.href} href={n.href} className="hover:text-forest">{n.label}</Link>)}
         </nav>

@@ -19,6 +19,7 @@ export type Featured = { id: string; slug: string; name: string; city: string | 
 export async function featuredBusinesses(n = 4): Promise<{ items: Featured[]; error: boolean }> {
   const { data, error } = await (await createClient()).from("business_listings")
     .select("id, slug, name, city_municipality, cover_image_url, logo_url, avg_rating, review_count, is_verified, min_price_minor, category_slugs")
+    .eq("vertical", "beauty")   // HYGIEIA is the beauty vertical; other UNIFAI categories get their own surfaces
     .order("review_count", { ascending: false }).order("name").limit(n);
   if (error) return { items: [], error: true };
   return {
