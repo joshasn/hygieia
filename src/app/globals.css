@@ -40,3 +40,15 @@ body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 :focus-visible { outline: 2px solid var(--color-clay); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto !important; } }
+
+/* UNIFAI onboarding tokens (used only by /business/onboarding). */
+@theme {
+  --color-cream: #f6f1e7;
+  --color-card: #fdfbf7;
+  --color-charcoal: #26241f;
+  --color-muted: #77716a;
+  --color-olive: #6b7552;
+  --color-olive-dark: #565f41;
+  --color-olive-soft: #e9ecdf;
+  --color-edge: #e3dccd;
+}
