@@ -4,7 +4,6 @@ import { ActivityIndicator, Image, NativeScrollEvent, NativeSyntheticEvent, Pres
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Chip, FeedSkeleton, InspirationCard, splitColumns } from "../../src/components/InspirationCard";
 import { SaveSheet } from "../../src/components/SaveSheet";
-import { HomeSearchResults } from "../../src/components/home/Search";
 import { AiStudioPromo, CategoryShortcuts, EmptyNote, HomeHeader, LocationPicker, ProRow, ProSkeleton, SectionError, SectionTitle, useLoad, ProCard } from "../../src/components/home/parts";
 import { HOME_CATEGORIES, stylesFor } from "../../src/config/home";
 import { useAuth } from "../../src/lib/auth";
@@ -22,8 +21,6 @@ const firstName = (u: { user_metadata?: Record<string, unknown>; email?: string 
 /** Inspiration-first home: look at beautiful work, then find the artist who did it. Guests can browse everything; saving and notifications need an account. */
 export default function Home() {
   const router = useRouter(); const { session } = useAuth(); const uid = session?.user.id ?? null;
-  const [text, setText] = useState(""); const [q, setQ] = useState("");
-  useEffect(() => { const t = setTimeout(() => setQ(text.trim()), 350); return () => clearTimeout(t); }, [text]);
 
   // location (chosen area is remembered; GPS stays in memory)
   const [place, setPlace] = useState<HomePlace | null>(null); const [picking, setPicking] = useState(false);
@@ -71,22 +68,21 @@ export default function Home() {
   const refresh = async () => { setRefreshing(true); clearHomeCache(); await load(true, true); rec.reload(); near.reload(); setRefreshing(false); };
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
-    if (!q && !busy.current && !done && !err && !loading && contentOffset.y + layoutMeasurement.height > contentSize.height - 700) load(false);
+    if (!busy.current && !done && !err && !loading && contentOffset.y + layoutMeasurement.height > contentSize.height - 700) load(false);
   };
 
   // With no style filter picked, looks that mention what the customer chose in My Style come first. Nothing is hidden or added.
   const cols = useMemo(() => splitColumns(style ? posts : rankByTerms(posts, (p) => [p.title, p.style_name, p.category_name, p.parent_category_name, ...p.tags].filter(Boolean).join(" "), terms)), [posts, style, terms]);
-  const openCategory = (slug: string) => router.push({ pathname: "/discover", params: { category: slug } });
+  const openCategory = (slug: string) => router.push({ pathname: "/search", params: { category: slug, q: HOME_CATEGORIES.find((x) => x.slug === slug)?.name } });
   const styles = stylesFor(cat);
-  const searching = q.length > 1;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.ivory }} edges={["top"]}>
       <ScrollView onScroll={onScroll} scrollEventThrottle={200} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: 48 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={c.forest} />}>
-        <HomeHeader name={firstName(session?.user)} unread={unread} query={text} onQuery={setText} onBell={() => router.push(uid ? "/notifications" : "/login")} />
+        <HomeHeader name={firstName(session?.user)} unread={unread} place={place?.label ?? null} onSearch={() => router.push("/search")} onLocation={() => setPicking(true)} onBell={() => router.push(uid ? "/notifications" : "/login")} />
 
-        {searching ? <HomeSearchResults q={q} saved={saved} onSave={onSave} onOpen={onOpen} onCategory={openCategory} /> : (
+        {(
           <>
             <View style={{ marginTop: 22 }}>
               <CategoryShortcuts onOpen={openCategory} />

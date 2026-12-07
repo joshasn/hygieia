@@ -10,7 +10,8 @@ import {
 import { useAsync } from "../../src/lib/hooks";
 import { attachBookingReferences, fetchPost } from "../../src/lib/inspiration-browse";
 import { PreferencesForm } from "../../src/components/PreferencesForm";
-import { clearDraft, clearFlow, draftHasContent, emptyDraft, fetchServiceCategory, imageCount, loadDraft, loadFlow, savePreferences, saveDraft, saveFlow, type Draft } from "../../src/lib/preferences";
+import { bookAgainDraft } from "../../src/lib/history-core";
+import { fetchPreferences, clearDraft, clearFlow, draftHasContent, emptyDraft, fetchServiceCategory, imageCount, loadDraft, loadFlow, savePreferences, saveDraft, saveFlow, type Draft } from "../../src/lib/preferences";
 import { shareWithBooking } from "../../src/lib/studio";
 import { c } from "../../src/theme";
 
@@ -26,7 +27,7 @@ function depositFor(price: number, s: { deposit_type: string; deposit_value: num
 }
 
 export default function Book() {
-  const { slug, post: postParam, service: serviceParam, generation: genParam } = useLocalSearchParams<{ slug: string; post?: string; service?: string; generation?: string }>();
+  const { slug, post: postParam, service: serviceParam, generation: genParam, again: againParam } = useLocalSearchParams<{ slug: string; post?: string; service?: string; generation?: string; again?: string }>();
   const router = useRouter();
   const { session, loading: authLoading } = useAuth();
   const biz = useAsync(() => fetchBusiness(String(slug)), [slug]);
@@ -89,10 +90,15 @@ export default function Book() {
     loadDraft(b.id, service.id).then((d) => {
       // A design coming from "Find a professional for this look" is attached as a private reference (still needs the customer's consent below).
       const base = d ?? emptyDraft(); const gid = genParam ? String(genParam) : null;
-      const next = gid && !base.designIds.includes(gid) ? { ...base, designIds: [...base.designIds, gid] } : base;
-      setDraft(next); if (draftHasContent(next)) setPrefOpen(true); draftReady.current = true;
+      const withGen = gid && !base.designIds.includes(gid) ? { ...base, designIds: [...base.designIds, gid] } : base;
+      // "Book again": start from the earlier appointment's preferences, but only when nothing newer is already drafted. Photos are never copied.
+      const prior = againParam && !draftHasContent(base) ? fetchPreferences(String(againParam)) : Promise.resolve(null);
+      prior.then((p) => {
+        const next = p ? { ...withGen, ...bookAgainDraft(p) } : withGen;
+        setDraft(next); if (draftHasContent(next)) setPrefOpen(true); draftReady.current = true;
+      });
     });
-  }, [b, service, genParam]);
+  }, [b, service, genParam, againParam]);
   useEffect(() => { if (b && service && draftReady.current) saveDraft(b.id, service.id, draft); }, [b, service, draft]);
 
   const staff = staffQ.data ?? [];
@@ -198,6 +204,7 @@ export default function Book() {
       <Stack.Screen options={{ title: "Book" }} />
       <Eyebrow>{b.name}</Eyebrow>
       <Display size={30}>Book instantly</Display>
+      {!!againParam && <Notice>{serviceParam && !b.services.some((x) => x.id === serviceParam) ? "That service isn't offered online any more. Pick a current one below; your earlier preferences are kept as a starting point." : "Booking again: your earlier preferences are filled in and you can change them. Prices, professionals and times shown are current. Choose a new time."}</Notice>}
       {paused && <Notice kind="error">This business has paused online bookings for now.</Notice>}
 
       {h("1 · SERVICE")}

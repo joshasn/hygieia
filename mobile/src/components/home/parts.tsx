@@ -53,7 +53,7 @@ export function EmptyNote({ title, body }: { title: string; body: string }) {
 }
 
 // ─── header ───
-export function HomeHeader({ name, unread, query, onQuery, onBell }: { name: string | null; unread: number; query: string; onQuery: (t: string) => void; onBell: () => void }) {
+export function HomeHeader({ name, unread, place, onSearch, onLocation, onBell }: { name: string | null; unread: number; place: string | null; onSearch: () => void; onLocation: () => void; onBell: () => void }) {
   return (
     <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 6 }}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
@@ -65,13 +65,17 @@ export function HomeHeader({ name, unread, query, onQuery, onBell }: { name: str
         </Pressable>
       </View>
       <Text style={{ color: c.stone, fontSize: 14, marginTop: 14 }}>{name ? `Welcome back, ${name}` : "Welcome to HYGIEIA"}</Text>
-      <Text style={{ fontFamily: serif, fontSize: 36, lineHeight: 40, color: c.ink, letterSpacing: -0.6, marginTop: 2 }}>Find your style.{"\n"}Find your artist.</Text>
-      <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: c.paper, borderWidth: 1, borderColor: c.line, borderRadius: 16, paddingHorizontal: 14, marginTop: 16, shadowColor: "#000", shadowOpacity: 0.05, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 1 }}>
-        <Ionicons name="search" size={19} color={c.stone} />
-        <TextInput value={query} onChangeText={onQuery} placeholder="Search nails, hair, lashes, tattoos..." placeholderTextColor={c.stone} returnKeyType="search" autoCorrect={false}
-          accessibilityLabel="Search styles, services, businesses and places" style={{ flex: 1, minHeight: 50, paddingHorizontal: 10, color: c.ink, fontSize: 15 }} />
-        {!!query && <Pressable onPress={() => onQuery("")} hitSlop={10} accessibilityRole="button" accessibilityLabel="Clear search"><Ionicons name="close-circle" size={19} color={c.stone} /></Pressable>}
-      </View>
+      <Text style={{ fontFamily: serif, fontSize: 34, lineHeight: 38, color: c.ink, letterSpacing: -0.6, marginTop: 2 }}>Find your next look</Text>
+      <Pressable onPress={onSearch} accessibilityRole="search" accessibilityLabel="Search services, styles or professionals"
+        style={{ flexDirection: "row", alignItems: "center", backgroundColor: c.paper, borderWidth: 1, borderColor: c.line, borderRadius: 26, paddingHorizontal: 16, minHeight: 52, marginTop: 16, shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 2 }}>
+        <Ionicons name="search" size={19} color={c.forest} />
+        <Text style={{ flex: 1, marginLeft: 10, color: c.stone, fontSize: 15 }} numberOfLines={1}>Search services, styles or professionals...</Text>
+      </Pressable>
+      <Pressable onPress={onLocation} accessibilityRole="button" accessibilityLabel={place ? `Location ${place}. Change` : "Add a location"} hitSlop={6} style={{ flexDirection: "row", alignItems: "center", marginTop: 10, alignSelf: "flex-start", minHeight: 30 }}>
+        <Ionicons name="location-outline" size={15} color={c.forest} />
+        <Text style={{ color: c.forest, fontSize: 13, marginLeft: 4, fontWeight: "600" }}>{place ?? "Add location"}</Text>
+        <Text style={{ color: c.stone, fontSize: 12, marginLeft: 6 }}>{place ? "Change" : "optional"}</Text>
+      </Pressable>
     </View>);
 }
 

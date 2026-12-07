@@ -30,7 +30,7 @@ export const fetchCategoryCover = (slug: string) => cached(`cover:${slug}`, asyn
 
 // ─── professionals ───
 export type Pro = NearbyItem & { services: string[] };
-async function withServices(items: NearbyItem[]): Promise<Pro[]> {
+export async function withServices(items: NearbyItem[]): Promise<Pro[]> {
   if (!items.length) return [];
   const { data } = await supabase.from("services").select("business_id, name, price_minor").in("business_id", items.map((i) => i.id)).eq("is_active", true).order("price_minor");
   const by = new Map<string, string[]>();

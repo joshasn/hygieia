@@ -1,6 +1,6 @@
 # Personalization, Design-to-Booking and History: audit and plan
 
-Status: PROPOSED. No migration has been written or applied.
+Status: Phases 1-4 built. Phase 4 migration (verified reviews) written and validated in a rolled-back run, not yet applied.
 
 ## 1. What already exists (reuse, do not rebuild)
 

@@ -7,6 +7,9 @@ import { formatManilaDateTime, formatPHP } from "../../src/config/locale";
 import { BusinessAvatar, STATUS_LABEL as CARD_LABEL, paymentSummary } from "../../src/components/BookingCard";
 import { cancelBooking, fetchBooking, fetchBookingLocation, fetchBookingSettings, startCheckout, type BookingStatus } from "../../src/lib/data";
 import { PreferencesSummary } from "../../src/components/PreferencesSummary";
+import { AfterVisit } from "../../src/components/AfterVisit";
+import { useAuth } from "../../src/lib/auth";
+import { pricePaid } from "../../src/lib/history-core";
 import { useAsync, useRealtime } from "../../src/lib/hooks";
 import { c } from "../../src/theme";
 
@@ -15,6 +18,7 @@ export const STATUS_LABEL: Record<BookingStatus, string> = CARD_LABEL;
 export default function BookingScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const { session } = useAuth();
   const q = useAsync(() => fetchBooking(String(id)), [id]);
   const policy = useAsync(async () => { const bk = await fetchBooking(String(id)); return bk ? fetchBookingSettings(bk.business_id) : null; }, [id]);
   const loc = useAsync(() => fetchBookingLocation(String(id)), [id]);
@@ -72,7 +76,7 @@ export default function BookingScreen() {
     ["When", formatManilaDateTime(b.starts_at)],
     ["Where", address || "—"],
     ["Status", STATUS_LABEL[b.status]],
-    ["Total price", total ? formatPHP(total) : "—"],
+    [b.status === "completed" ? "Price paid" : "Total price", b.status === "completed" ? formatPHP(pricePaid(b)) : total ? formatPHP(total) : "—"],
     ["Deposit", b.deposit_minor > 0 ? formatPHP(b.deposit_minor) : "None required"],
     ["Paid so far", formatPHP(b.paid_minor)],
     ["Payment", paymentSummary(b)],
@@ -96,6 +100,7 @@ export default function BookingScreen() {
           <View key={k} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 8, borderBottomWidth: 1, borderColor: c.line }}>
             <Text style={{ color: c.stone }}>{k}</Text><Text style={{ flex: 1, textAlign: "right", fontWeight: k === "Booking reference" ? "700" : "400" }} selectable>{v || "—"}</Text></View>))}
       </View>
+      {b.status === "completed" && !!b.notes && <View style={{ borderWidth: 1, borderColor: c.line, backgroundColor: c.paper, padding: 16, marginTop: 12 }}><Text style={{ fontSize: 11, letterSpacing: 2, color: c.stone, marginBottom: 6 }}>YOUR NOTES</Text><Text style={{ lineHeight: 20 }}>{b.notes}</Text></View>}
       <PreferencesSummary appointmentId={b.id} audience="customer" onEdit={live ? () => router.push({ pathname: "/booking-preferences/[id]", params: { id: b.id } }) : undefined} />
       {b.refund_due_minor > 0 && <Notice>A refund of {formatPHP(b.refund_due_minor)} is being processed.</Notice>}
 
@@ -118,6 +123,7 @@ export default function BookingScreen() {
       {!live && (b.status === "completed" || b.status.startsWith("cancelled") || b.status === "no_show" || b.status === "refunded" || b.status === "expired") && (
         <Notice>This booking can no longer be changed.</Notice>)}
 
+      {b.status === "completed" && session && <AfterVisit b={b} userId={session.user.id} />}
       <View style={{ gap: 10, marginTop: 18 }}>
         {pending && live && <Button title="Continue to payment" onPress={payNow} />}
         {confirmed && live && <Button title="Add to calendar" variant="secondary" onPress={addToCalendar} />}
