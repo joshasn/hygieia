@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Minus, Plus, ShoppingBag } from "lucide-react";
 import { placeOrder, type ActionState } from "@/app/unifai/b/[slug]/actions";
@@ -65,7 +66,7 @@ export function OrderPanel({ slug, businessId, heading, items, acceptsOrders }: 
             </div>
           )}
           {state?.error && <p role="alert" className="mt-3 text-sm text-danger">{state.error}</p>}
-          {state?.success && <p role="status" className="mt-3 text-sm text-olive-dark">{state.success}</p>}
+          {state?.success && <p role="status" className="mt-3 text-sm text-olive-dark">{state.success} {state.receiptHref && <Link href={state.receiptHref} className="underline underline-offset-4">View receipt</Link>}</p>}
         </div>
       )}
     </section>

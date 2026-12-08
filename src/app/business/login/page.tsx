@@ -11,9 +11,9 @@ export default function BusinessLogin() {
   return (
     <main className="min-h-screen grid place-items-center px-6">
       <form action={action} className="w-full max-w-sm space-y-5">
-        <Wordmark />
+        <Wordmark brand="unifai" />
         <div><p className="eyebrow">Business workspace</p><h1 className="display text-3xl mt-2">Sign in</h1>
-          <p className="mt-2 text-sm text-stone">Use the same HYGIEIA account you use in the app.</p></div>
+          <p className="mt-2 text-sm text-stone">Use your UNIFAI account.</p></div>
         <label className="block"><span className="eyebrow mb-2 block">Email</span><input className={input} type="email" name="email" autoComplete="email" required /></label>
         <label className="block"><span className="eyebrow mb-2 block">Password</span><input className={input} type="password" name="password" autoComplete="current-password" required /></label>
         {state?.error && <p role="alert" className="border border-danger/40 px-4 py-3 text-sm text-danger">{state.error}</p>}

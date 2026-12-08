@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import { adminLogin } from "@/app/admin/actions";
 import { Wordmark } from "@/components/ui/Wordmark";
 
-export const metadata: Metadata = { title: "Admin sign in", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: { absolute: "Admin sign in · UNIFAI" }, robots: { index: false, follow: false } };
 
 export default async function AdminLogin({ searchParams }: { searchParams: Promise<{ error?: string; denied?: string }> }) {
   const sp = await searchParams;
   return (
     <main className="min-h-screen grid place-items-center px-6">
       <form action={adminLogin} className="w-full max-w-sm space-y-5">
-        <Wordmark />
+        <Wordmark brand="unifai" />
         <p className="eyebrow">Administrator access</p>
         {sp.error && <p role="alert" className="border border-danger/40 px-4 py-3 text-sm text-danger">Incorrect email or password.</p>}
         {sp.denied && <p role="alert" className="border border-danger/40 px-4 py-3 text-sm text-danger">This account is not authorized to use the admin console.</p>}

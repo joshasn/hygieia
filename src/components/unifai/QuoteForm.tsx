@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useActionState, useState } from "react";
 import { requestQuote, type ActionState } from "@/app/unifai/b/[slug]/actions";
 
@@ -24,7 +25,7 @@ export function QuoteForm({ slug, businessId, services }: { slug: string; busine
       <button disabled={pending} className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-olive px-5 text-sm font-medium text-white hover:bg-olive-dark disabled:opacity-60">{pending ? "Sending…" : "Send request"}</button>
       <p className="text-xs text-muted">You&apos;ll be asked to sign in if you haven&apos;t. The business replies with a quote; nothing is charged.</p>
       {state?.error && <p role="alert" className="text-sm text-danger">{state.error}</p>}
-      {state?.success && <p role="status" className="text-sm text-olive-dark">{state.success}</p>}
+      {state?.success && <p role="status" className="text-sm text-olive-dark">{state.success} {state.receiptHref && <Link href={state.receiptHref} className="underline underline-offset-4">View receipt</Link>}</p>}
     </form>
   );
 }

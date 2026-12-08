@@ -3,11 +3,11 @@ import { AuthShell } from "@/components/ui/AuthShell";
 import { AuthForm } from "@/components/ui/AuthForm";
 import { register } from "@/app/auth/actions";
 
-export const metadata = { title: "Create account" };
+export const metadata = { title: { absolute: "Create account · UNIFAI" } };
 
 export default function RegisterPage() {
   return (
-    <AuthShell title="Create your account" subtitle="One account for booking and for running your business."
+    <AuthShell title="Create your account" subtitle="One UNIFAI account for ordering, booking and running your business."
       footer={<>Already registered? <Link className="text-ink underline" href="/login">Sign in</Link></>}>
       <AuthForm action={register} submit="Create account"
         fields={[

@@ -32,8 +32,8 @@ export default function Account() {
         {loading ? <Text style={{ color: c.stone }}>Loading…</Text> : !session ? (
           <>
             <Eyebrow>Account</Eyebrow>
-            <Display size={34}>Sign in to HYGIEIA</Display>
-            <Text style={{ color: c.stone, marginVertical: 14, lineHeight: 21 }}>One account for booking and for running your business.</Text>
+            <Display size={34}>Sign in to UNIFAI</Display>
+            <Text style={{ color: c.stone, marginVertical: 14, lineHeight: 21 }}>One account for ordering, booking and running your business.</Text>
             <View style={{ gap: 12 }}>
               <Button title="Sign in" onPress={() => router.push("/login")} />
               <Button title="Create account" variant="secondary" onPress={() => router.push("/register")} />

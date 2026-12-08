@@ -10,6 +10,8 @@ export default function RootLayout() {
       <Stack screenOptions={{ headerStyle: { backgroundColor: c.ivory }, headerShadowVisible: false, headerTintColor: c.ink, contentStyle: { backgroundColor: c.ivory } }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="search" options={{ headerShown: false, animation: "fade" }} />
+        <Stack.Screen name="u/[slug]" options={{ title: "", headerBackTitle: "Back" }} />
+        <Stack.Screen name="receipt/[kind]/[id]" options={{ title: "Receipt", headerBackTitle: "Back" }} />
         <Stack.Screen name="b/[slug]" options={{ title: "", headerBackTitle: "Back" }} />
         <Stack.Screen name="book/[slug]" options={{ title: "Book" }} />
         <Stack.Screen name="booking/[id]" options={{ title: "Booking" }} />

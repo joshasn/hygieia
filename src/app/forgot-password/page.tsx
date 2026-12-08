@@ -3,7 +3,7 @@ import { AuthShell } from "@/components/ui/AuthShell";
 import { AuthForm } from "@/components/ui/AuthForm";
 import { forgotPassword } from "@/app/auth/actions";
 
-export const metadata = { title: "Forgot password" };
+export const metadata = { title: { absolute: "Forgot password · UNIFAI" } };
 
 export default function ForgotPasswordPage() {
   return (
