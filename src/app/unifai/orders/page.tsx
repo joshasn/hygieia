@@ -29,6 +29,7 @@ export default async function MyOrders() {
             <p className="flex justify-between gap-3"><span className="font-medium">{r.business?.name}</span><span>{formatPHP(r.total_minor)}</span></p>
             <p className="text-muted">{r.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}</p>
             <p className="mt-1 text-xs text-muted">{label(r.status)} · placed {formatDateTimeManila(r.created_at)}{r.pickup_at ? ` · pickup ${formatDateTimeManila(r.pickup_at)}` : ""}</p>
+            <Link href={`/unifai/receipt/order/${r.id}`} className="mt-2 inline-block text-xs underline underline-offset-4 hover:text-charcoal">View receipt<span className="sr-only"> for order at {r.business?.name}</span></Link>
           </li>))}</ul>)}
       <h2 className="mt-8 text-sm font-medium">Quote requests</h2>
       {quotes.length === 0 ? <p className="mt-2 text-sm text-muted">No quote requests yet.</p> : (
@@ -37,6 +38,7 @@ export default async function MyOrders() {
             <p className="flex justify-between gap-3"><span className="font-medium">{r.business?.name}</span><span>{r.quoted_minor != null ? `Quoted ${formatPHP(r.quoted_minor)}` : label(r.status)}</span></p>
             <p className="mt-1 line-clamp-2 text-muted">{r.details}</p>
             <p className="mt-1 text-xs text-muted">{label(r.status)} · sent {formatDateTimeManila(r.created_at)}</p>
+            <Link href={`/unifai/receipt/quote/${r.id}`} className="mt-2 inline-block text-xs underline underline-offset-4 hover:text-charcoal">View receipt<span className="sr-only"> for quote request to {r.business?.name}</span></Link>
           </li>))}</ul>)}
     </UnifaiShell>
   );

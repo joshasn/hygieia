@@ -3,7 +3,7 @@ import { AuthShell } from "@/components/ui/AuthShell";
 import { AuthForm } from "@/components/ui/AuthForm";
 import { resendVerification } from "@/app/auth/actions";
 
-export const metadata = { title: "Verify your email" };
+export const metadata = { title: { absolute: "Verify your email · UNIFAI" } };
 
 export default async function VerifyEmailPage({ searchParams }: { searchParams: Promise<{ email?: string }> }) {
   const { email = "" } = await searchParams;

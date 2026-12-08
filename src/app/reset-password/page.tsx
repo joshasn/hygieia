@@ -45,12 +45,12 @@ export default function ResetPassword() {
   return (
     <main className="min-h-screen grid place-items-center px-6">
       <div className="w-full max-w-sm">
-        <Wordmark />
+        <Wordmark brand="unifai" />
         {state === "checking" && <p className="mt-10 text-stone">Checking your reset link…</p>}
         {state === "invalid" && (<><h1 className="display text-3xl mt-10">This link is invalid or has expired</h1>
-          <p className="mt-3 text-stone">Open the HYGIEIA app, tap “Forgot password?” and request a new link.</p></>)}
+          <p className="mt-3 text-stone">Request a new link from the sign-in page (or the app’s “Forgot password?”).</p></>)}
         {state === "done" && (<><h1 className="display text-3xl mt-10">Password updated</h1>
-          <p className="mt-3 text-stone">You can now sign in to the HYGIEIA app with your new password.</p></>)}
+          <p className="mt-3 text-stone">You can now sign in to UNIFAI with your new password.</p></>)}
         {state === "ready" && (
           <form onSubmit={submit} className="mt-10 space-y-5">
             <h1 className="display text-3xl">Choose a new password</h1>

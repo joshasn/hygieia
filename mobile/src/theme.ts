@@ -18,3 +18,8 @@ export const SWATCHES: { name: string; hex: string }[] = [
   { name: "burgundy", hex: "#6e1f33" }, { name: "lilac", hex: "#c5b0dc" }, { name: "baby blue", hex: "#b7d3ec" }, { name: "sage green", hex: "#a5b49b" },
   { name: "gold", hex: "#d4b05a" }, { name: "silver chrome", hex: "#c4c7cc" }, { name: "black", hex: "#1b1816" }, { name: "champagne", hex: "#ead7b7" },
 ];
+
+/** UNIFAI palette (cream / warm white / charcoal / muted olive), used by the UNIFAI screens. */
+export const u = {
+  cream: "#f6f1e7", card: "#fdfbf7", charcoal: "#26241f", muted: "#77716a", olive: "#6b7552", oliveDark: "#565f41", oliveSoft: "#e9ecdf", edge: "#e3dccd", danger: "#a23b2c",
+};

@@ -7,14 +7,14 @@ export function AuthShell({ title, subtitle, children, footer }: { title: string
     <main className="min-h-screen grid md:grid-cols-2">
       <div className="flex flex-col justify-center px-6 py-12 md:px-16">
         <div className="max-w-sm w-full mx-auto">
-          <Link href="/" className="inline-block mb-12"><Wordmark /></Link>
+          <Link href="/" className="inline-block mb-12"><Wordmark brand="unifai" /></Link>
           <h1 className="display text-4xl mb-2">{title}</h1>
           {subtitle && <p className="text-stone mb-8">{subtitle}</p>}
           {children}
           {footer && <div className="mt-8 text-sm text-stone">{footer}</div>}
         </div>
       </div>
-      <div className="hidden md:block"><ImageSlot alt="Editorial beauty photography" ratio="h-full min-h-screen" seed={1} label="Photography goes here" /></div>
+      <div className="hidden md:block"><ImageSlot alt="UNIFAI" ratio="h-full min-h-screen" seed={1} label="Photography goes here" /></div>
     </main>
   );
 }
